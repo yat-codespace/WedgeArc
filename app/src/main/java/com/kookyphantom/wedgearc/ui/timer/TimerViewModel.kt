@@ -1,20 +1,19 @@
 package com.kookyphantom.wedgearc.ui.timer
 
-import android.os.SystemClock
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import com.kookyphantom.wedgearc.audio.AmbientSound
+import com.kookyphantom.wedgearc.audio.AmbientTrackState
+import com.kookyphantom.wedgearc.service.TimerService
+import com.kookyphantom.wedgearc.service.TimerSessionCoordinator
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * One-off UI side effects emitted by [TimerViewModel].
@@ -24,50 +23,45 @@ sealed interface TimerEvent {
 }
 
 /**
- * ViewModel managing an accurate monotonic-clock countdown timer and emitting
- * subtle haptic completion triggers via [events].
+ * ViewModel connecting the Compose UI to [TimerSessionCoordinator], [TimerService],
+ * and [com.kookyphantom.wedgearc.audio.AmbientAudioManager].
  */
-class TimerViewModel(
-    private val elapsedRealtimeMs: () -> Long,
-) : ViewModel() {
+class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
-    @Suppress("unused") // Used by ViewModelProvider default reflection factory
-    constructor() : this({ SystemClock.elapsedRealtime() })
+    private val coordinator = TimerSessionCoordinator.getInstance(application)
+    private val ambientAudioManager = coordinator.ambientAudioManager
 
-    private val _uiState = MutableStateFlow(TimerUiState())
-    val uiState: StateFlow<TimerUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<TimerUiState> = coordinator.uiState
+    val events: Flow<TimerEvent> = coordinator.events
+    val ambientTracks: StateFlow<Map<AmbientSound, AmbientTrackState>> = ambientAudioManager.tracks
+    val isAmbientMixPlaying: StateFlow<Boolean> = ambientAudioManager.isMixPlaying
 
-    private val _events = Channel<TimerEvent>(Channel.BUFFERED)
-    val events: Flow<TimerEvent> = _events.receiveAsFlow()
+    private var isServiceBound = false
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            isServiceBound = true
+        }
 
-    private var timerJob: Job? = null
-    private var endElapsedMs: Long = 0L
-    private var remainingMillis: Long = TimerUiState.DEFAULT_PRESET_MINUTES * 60_000L
+        override fun onServiceDisconnected(name: ComponentName?) {
+            isServiceBound = false
+        }
+    }
+
+    init {
+        val intent = Intent(application, TimerService::class.java)
+        isServiceBound = application.bindService(intent, serviceConnection, Context.BIND_AUTO_CREATE)
+    }
 
     fun selectPreset(minutes: Int) {
-        if (minutes <= 0) return
-        timerJob?.cancel()
-        timerJob = null
-        val newTotalSeconds = minutes * 60
-        remainingMillis = newTotalSeconds * 1000L
-        _uiState.update { state ->
-            state.copy(
-                totalSeconds = newTotalSeconds,
-                remainingSeconds = newTotalSeconds,
-                isRunning = false,
-                selectedPresetMinutes = minutes,
-            )
-        }
+        coordinator.selectPreset(minutes)
     }
 
     fun updateTaskName(taskName: String) {
-        _uiState.update { state ->
-            state.copy(currentTaskName = taskName)
-        }
+        coordinator.updateTaskName(taskName)
     }
 
     fun togglePlayPause() {
-        if (_uiState.value.isRunning) {
+        if (uiState.value.isRunning) {
             pause()
         } else {
             start()
@@ -75,83 +69,42 @@ class TimerViewModel(
     }
 
     fun start() {
-        val (_, remainingSeconds, isRunning, _, _) = _uiState.value
-        if (isRunning) return
-
-        if ((remainingSeconds <= 0) || (remainingMillis <= 0L)) {
-            val resetSeconds = _uiState.value.totalSeconds
-            remainingMillis = resetSeconds * 1000L
-            _uiState.update { it.copy(remainingSeconds = resetSeconds) }
-        }
-
-        endElapsedMs = elapsedRealtimeMs() + remainingMillis
-        _uiState.update { it.copy(isRunning = true) }
-
-        timerJob?.cancel()
-        timerJob = viewModelScope.launch {
-            while (isActive) {
-                val millisLeft = (endElapsedMs - elapsedRealtimeMs()).coerceAtLeast(0L)
-                remainingMillis = millisLeft
-                val secondsLeft = ((millisLeft + 999L) / 1000L).toInt()
-
-                _uiState.update { state ->
-                    if (state.remainingSeconds != secondsLeft) {
-                        state.copy(remainingSeconds = secondsLeft)
-                    } else {
-                        state
-                    }
-                }
-
-                if (millisLeft <= 0L) {
-                    _uiState.update { state ->
-                        state.copy(
-                            remainingSeconds = 0,
-                            isRunning = false,
-                        )
-                    }
-                    _events.trySend(TimerEvent.CompletionHaptic)
-                    break
-                }
-
-                // Align each suspension to the next exact whole-second boundary to avoid drift.
-                val delayToNextSecond = millisLeft - (secondsLeft - 1L) * 1000L
-                delay(delayToNextSecond.coerceIn(16L, 1000L).milliseconds)
-            }
-        }
+        coordinator.start()
+        val app = getApplication<Application>()
+        ContextCompat.startForegroundService(
+            app,
+            TimerService.createActionIntent(app, TimerService.ACTION_START),
+        )
     }
 
     fun pause() {
-        if (!_uiState.value.isRunning) return
-        timerJob?.cancel()
-        timerJob = null
-
-        val millisLeft = (endElapsedMs - elapsedRealtimeMs()).coerceAtLeast(0L)
-        remainingMillis = millisLeft
-        val secondsLeft = ((millisLeft + 999L) / 1000L).toInt()
-
-        _uiState.update { state ->
-            state.copy(
-                remainingSeconds = secondsLeft,
-                isRunning = false,
-            )
-        }
+        coordinator.pause()
     }
 
     fun reset() {
-        timerJob?.cancel()
-        timerJob = null
-        val resetSeconds = _uiState.value.selectedPresetMinutes * 60
-        remainingMillis = resetSeconds * 1000L
-        _uiState.update { state ->
-            state.copy(
-                totalSeconds = resetSeconds,
-                remainingSeconds = resetSeconds,
-                isRunning = false,
-            )
-        }
+        coordinator.reset()
+    }
+
+    fun setAmbientSoundEnabled(sound: AmbientSound, enabled: Boolean) {
+        ambientAudioManager.setSoundEnabled(sound, enabled)
+    }
+
+    fun setAmbientVolume(sound: AmbientSound, volume: Float) {
+        ambientAudioManager.setVolume(sound, volume)
+    }
+
+    fun toggleAmbientMixPlayback() {
+        ambientAudioManager.toggleMixPlayback()
     }
 
     override fun onCleared() {
-        timerJob?.cancel()
+        if (isServiceBound) {
+            try {
+                getApplication<Application>().unbindService(serviceConnection)
+            } catch (_: IllegalArgumentException) {
+                // Service was already unbound.
+            }
+            isServiceBound = false
+        }
     }
 }
