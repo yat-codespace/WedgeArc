@@ -1,12 +1,22 @@
-# Add project specific R8 rules here.
-# AGP will combine all keep rule files in src/main/keepRules to pass to R8
-#
-# For more details, see
-#   https://d.android.com/r/tools/r8/keep-rules
+# WedgeArc Release R8 / ProGuard Keep Rules
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Room Database & Generated _Impl classes
+-keep class * extends androidx.room.RoomDatabase
+-keep class com.kookyphantom.wedgearc.data.local.** { *; }
+-dontwarn androidx.room.paging.**
+
+# Jetpack Glance AppWidget & ActionCallback implementations (instantiated via reflection)
+-keep class * extends androidx.glance.appwidget.GlanceAppWidgetReceiver { <init>(...); }
+-keep class * extends androidx.glance.appwidget.GlanceAppWidget { <init>(...); }
+-keep class * implements androidx.glance.appwidget.action.ActionCallback { <init>(...); }
+-keep class com.kookyphantom.wedgearc.widget.** { *; }
+
+# Google Play Billing
+-keep class com.android.billingclient.api.** { *; }
+-dontwarn com.android.billingclient.api.**
+
+# Media3 & Coroutines
+-keepclassmembers class * implements kotlinx.coroutines.CoroutineExceptionHandler {
+    void handleException(...);
+}
+-dontwarn sun.misc.Unsafe
