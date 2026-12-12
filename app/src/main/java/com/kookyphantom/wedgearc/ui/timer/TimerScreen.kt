@@ -1,8 +1,12 @@
 package com.kookyphantom.wedgearc.ui.timer
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -20,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,25 +33,41 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -56,6 +77,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -67,21 +89,37 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kookyphantom.wedgearc.audio.AmbientSound
+import com.kookyphantom.wedgearc.audio.AmbientTrackState
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimerScreen(
     modifier: Modifier = Modifier,
     viewModel: TimerViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val ambientTracks by viewModel.ambientTracks.collectAsStateWithLifecycle()
+    val isAmbientMixPlaying by viewModel.isAmbientMixPlaying.collectAsStateWithLifecycle()
+
     val hapticFeedback = LocalHapticFeedback.current
     val view = LocalView.current
+    val context = LocalContext.current
+
+    var showSoundscapeSheet by rememberSaveable { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        // Timer still starts even if notification permission is declined.
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
@@ -99,6 +137,7 @@ fun TimerScreen(
 
     TimerScreenContent(
         uiState = uiState,
+        activeAmbientCount = ambientTracks.values.count { it.isEnabled },
         onTaskNameChange = viewModel::updateTaskName,
         onSelectPreset = { minutes ->
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -106,23 +145,51 @@ fun TimerScreen(
         },
         onTogglePlayPause = {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            if (!uiState.isRunning && (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)) {
+                val hasPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!hasPermission) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
             viewModel.togglePlayPause()
         },
         onReset = {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             viewModel.reset()
         },
+        onOpenSoundscape = { showSoundscapeSheet = true },
         modifier = modifier,
     )
+
+    if (showSoundscapeSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSoundscapeSheet = false },
+            sheetState = sheetState,
+        ) {
+            SoundscapeSheetContent(
+                tracks = ambientTracks,
+                isMixPlaying = isAmbientMixPlaying,
+                onToggleSound = viewModel::setAmbientSoundEnabled,
+                onVolumeChange = viewModel::setAmbientVolume,
+                onToggleMixPlayback = viewModel::toggleAmbientMixPlayback,
+            )
+        }
+    }
 }
 
 @Composable
 fun TimerScreenContent(
     uiState: TimerUiState,
+    activeAmbientCount: Int,
     onTaskNameChange: (String) -> Unit,
     onSelectPreset: (Int) -> Unit,
     onTogglePlayPause: () -> Unit,
     onReset: () -> Unit,
+    onOpenSoundscape: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
@@ -132,7 +199,7 @@ fun TimerScreenContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -188,7 +255,7 @@ fun TimerScreenContent(
             ),
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -197,10 +264,10 @@ fun TimerScreenContent(
                 progress = uiState.progress,
                 isRunning = uiState.isRunning,
                 isCompleted = uiState.isCompleted,
-                modifier = Modifier.size(264.dp),
+                modifier = Modifier.size(240.dp),
             )
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Text(
                 text = formatDuration(uiState.remainingSeconds),
@@ -215,7 +282,7 @@ fun TimerScreenContent(
                 },
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             Text(
                 text = when {
@@ -233,7 +300,7 @@ fun TimerScreenContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -260,7 +327,7 @@ fun TimerScreenContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -281,7 +348,7 @@ fun TimerScreenContent(
 
                 FilledIconButton(
                     onClick = onTogglePlayPause,
-                    modifier = Modifier.size(76.dp),
+                    modifier = Modifier.size(72.dp),
                     shape = CircleShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
@@ -303,9 +370,158 @@ fun TimerScreenContent(
                             } else {
                                 "Start timer"
                             },
-                            modifier = Modifier.size(36.dp),
+                            modifier = Modifier.size(34.dp),
                         )
                     }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            FilledTonalButton(
+                onClick = onOpenSoundscape,
+                modifier = Modifier.widthIn(max = 320.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (activeAmbientCount > 0) {
+                        "Soundscape • $activeAmbientCount"
+                    } else {
+                        "Soundscape"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundscapeSheetContent(
+    tracks: Map<AmbientSound, AmbientTrackState>,
+    isMixPlaying: Boolean,
+    onToggleSound: (AmbientSound, Boolean) -> Unit,
+    onVolumeChange: (AmbientSound, Float) -> Unit,
+    onToggleMixPlayback: () -> Unit,
+) {
+    val anyEnabled = tracks.values.any { it.isEnabled }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text(
+                    text = "Soundscape",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = "Mix ambient sounds for deep focus",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (anyEnabled) {
+                TextButton(onClick = onToggleMixPlayback) {
+                    Icon(
+                        imageVector = if (isMixPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = if (isMixPlaying) "Pause Mix" else "Play Mix")
+                }
+            }
+        }
+
+        AmbientSound.entries.forEach { sound ->
+            val track = tracks[sound] ?: AmbientTrackState(sound)
+            val icon = when (sound) {
+                AmbientSound.BROWN_NOISE -> Icons.Rounded.Waves
+                AmbientSound.RAIN -> Icons.Rounded.WaterDrop
+                AmbientSound.WARM_HUM -> Icons.AutoMirrored.Rounded.VolumeUp
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (track.isEnabled) {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (track.isEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                            Column {
+                                Text(
+                                    text = sound.displayName,
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "${(track.volume * 100).toInt()}% volume",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Switch(
+                            checked = track.isEnabled,
+                            onCheckedChange = { checked -> onToggleSound(sound, checked) },
+                        )
+                    }
+
+                    Slider(
+                        value = track.volume,
+                        onValueChange = { value -> onVolumeChange(sound, value) },
+                        valueRange = 0f..1f,
+                        enabled = track.isEnabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -351,7 +567,6 @@ private fun RadialTimeWedge(
         val outerRadius = diameter / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
 
-        // Outer dial background
         drawCircle(
             color = dialTrackColor,
             radius = outerRadius,
@@ -365,7 +580,6 @@ private fun RadialTimeWedge(
             style = Stroke(width = 1.5.dp.toPx()),
         )
 
-        // Clockwise dial tick marks around the perimeter
         val tickCount = 60
         for (i in 0 until tickCount) {
             val isMajor = (i % 5) == 0
@@ -389,7 +603,6 @@ private fun RadialTimeWedge(
             )
         }
 
-        // Shrinking radial time-wedge sector
         val wedgeRadius = outerRadius - 20.dp.toPx()
         val sweepAngle = 360f * animatedProgress.coerceIn(0f, 1f)
         if (sweepAngle > 0.1f) {
@@ -413,7 +626,6 @@ private fun RadialTimeWedge(
                 size = wedgeSize,
             )
 
-            // Crisp leading edge from center to rim when partially elapsed
             if (sweepAngle < 359.5f) {
                 val edgeRad = startAngle * (PI / 180.0)
                 val edgeEnd = Offset(
@@ -430,7 +642,6 @@ private fun RadialTimeWedge(
             }
         }
 
-        // Center pivot cap
         drawCircle(
             color = pivotFillColor,
             radius = 6.dp.toPx(),
@@ -465,10 +676,12 @@ private fun TimerScreenLightPreview() {
                     currentTaskName = "Design system architecture",
                     selectedPresetMinutes = 25,
                 ),
+                activeAmbientCount = 2,
                 onTaskNameChange = {},
                 onSelectPreset = {},
                 onTogglePlayPause = {},
                 onReset = {},
+                onOpenSoundscape = {},
                 modifier = Modifier.padding(innerPadding),
             )
         }
@@ -492,10 +705,12 @@ private fun TimerScreenDarkPreview() {
                     currentTaskName = "Review pull requests",
                     selectedPresetMinutes = 15,
                 ),
+                activeAmbientCount = 0,
                 onTaskNameChange = {},
                 onSelectPreset = {},
                 onTogglePlayPause = {},
                 onReset = {},
+                onOpenSoundscape = {},
                 modifier = Modifier.padding(innerPadding),
             )
         }
