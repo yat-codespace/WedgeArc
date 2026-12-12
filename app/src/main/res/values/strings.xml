@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">WedgeArc</string>
+    <string name="widget_description">Track your shrinking focus wedge and launch quick 25-minute sessions.</string>
 </resources>

@@ -2,6 +2,8 @@ package com.kookyphantom.wedgearc.service
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.glance.appwidget.updateAll
+import com.kookyphantom.wedgearc.widget.WedgeArcWidget
 import com.kookyphantom.wedgearc.audio.AmbientAudioManager
 import com.kookyphantom.wedgearc.audio.GentleChimePlayer
 import com.kookyphantom.wedgearc.data.local.FocusSessionEntity
@@ -56,6 +58,19 @@ class TimerSessionCoordinator(
     private var activeRoutineName: String = ""
     private var routineQueue: List<RoutineStepEntity> = emptyList()
     private var currentRoutineStepIndex: Int = 0
+
+    init {
+        ioScope.launch {
+            var lastSignature: Triple<Boolean, Int, String>? = null
+            uiState.collect { state ->
+                val signature = Triple(state.isRunning, state.remainingSeconds, state.currentTaskName)
+                if (signature != lastSignature) {
+                    lastSignature = signature
+                    runCatching { WedgeArcWidget().updateAll(appContext) }
+                }
+            }
+        }
+    }
 
     fun selectPreset(minutes: Int) {
         if (minutes <= 0) return
