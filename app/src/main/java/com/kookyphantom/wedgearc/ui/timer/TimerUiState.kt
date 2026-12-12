@@ -1,6 +1,20 @@
 package com.kookyphantom.wedgearc.ui.timer
 
 /**
+ * Active step metadata when a multi-step routine is running or queued.
+ */
+data class ActiveRoutineStepInfo(
+    val routineName: String,
+    val stepIndex: Int,
+    val totalSteps: Int,
+    val stepTitle: String,
+    val stepDurationMinutes: Int,
+) {
+    val badgeText: String
+        get() = "Step ${stepIndex + 1} of $totalSteps: $stepTitle"
+}
+
+/**
  * Immutable UI state representing the WedgeArc focus timer.
  */
 data class TimerUiState(
@@ -9,6 +23,7 @@ data class TimerUiState(
     val isRunning: Boolean = false,
     val currentTaskName: String = "",
     val selectedPresetMinutes: Int = DEFAULT_PRESET_MINUTES,
+    val activeRoutineStep: ActiveRoutineStepInfo? = null,
 ) {
     val progress: Float
         get() = if (totalSeconds > 0) {
