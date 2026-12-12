@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """
-Generates three warm, organic, seamless 15-second loopable ambient audio WAV files
-in app/src/main/res/raw/:
-  - sound_brown_noise.wav : Multi-stage low-pass filtered deep brown noise
-  - sound_rain.wav        : Filtered pink-noise rainfall + gentle water droplets + warmth
-  - sound_warm_hum.wav    : Lush, slow-breathing lo-fi ambient chord pad
-
-Uses only Python standard library modules (math, os, random, struct, wave).
+Synthesizes three unmistakably distinct, pleasant 16-second seamless loops at 44100 Hz
+in app/src/main/res/raw/ using only Python standard libraries (math, os, random, struct, wave):
+  1. sound_brown_noise.wav : Ocean Swell (low-pass rumble + overlapping 8s wave swells)
+  2. sound_rain.wav        : Pentatonic Chimes & Drizzle (soft high-passed drizzle + chimes)
+  3. sound_warm_hum.wav    : Lo-Fi Ambient Chord Pad (Fmaj7 -> Em7 -> Dm7 -> Cmaj7 progression)
 """
 
 import math
@@ -16,11 +14,12 @@ import struct
 import wave
 
 SAMPLE_RATE = 44100
-DURATION_SECONDS = 15
+DURATION_SECONDS = 16
 NUM_SAMPLES = SAMPLE_RATE * DURATION_SECONDS
 FADE_SECONDS = 2
 FADE_SAMPLES = SAMPLE_RATE * FADE_SECONDS
 MAX_INT16 = 32767
+TARGET_PEAK = 0.75
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.dirname(SCRIPT_DIR)
@@ -46,8 +45,8 @@ def dc_block(samples: list[float], cutoff_hz: float = 16.0) -> list[float]:
 
 def equal_power_loop_crossfade(samples: list[float], target_length: int, fade_len: int) -> list[float]:
     """
-    Crossfades the tail [target_length : target_length + fade_len] into the head [0 : fade_len]
-    using equal-power sin/cos curves so the end of the clip flows seamlessly into sample 0.
+    Crossfades [target_length : target_length + fade_len] into [0 : fade_len]
+    with equal-power sin/cos curves so sample target_length - 1 flows cleanly into sample 0.
     """
     output = list(samples[:target_length])
     for i in range(fade_len):
@@ -58,14 +57,12 @@ def equal_power_loop_crossfade(samples: list[float], target_length: int, fade_le
     return output
 
 
-def soft_limit_and_normalize(samples: list[float], target_peak: float = 0.48) -> list[float]:
-    # Gentle soft-knee tanh compression to tame any rare transient spikes organically
-    shaped = [math.tanh(s * 1.15) for s in samples]
-    peak = max((abs(s) for s in shaped), default=0.0)
+def normalize_peak(samples: list[float], target_peak: float = TARGET_PEAK) -> list[float]:
+    peak = max((abs(s) for s in samples), default=0.0)
     if peak <= 1e-9:
-        return shaped
+        return samples
     scale = target_peak / peak
-    return [s * scale for s in shaped]
+    return [s * scale for s in samples]
 
 
 def write_mono_wav(filepath: str, samples: list[float]) -> None:
@@ -83,233 +80,232 @@ def write_mono_wav(filepath: str, samples: list[float]) -> None:
         wav_file.writeframes(pcm_bytes)
 
 
-def generate_brown_noise(rng: random.Random) -> list[float]:
+def generate_ocean_swell(rng: random.Random) -> list[float]:
     """
-    Multi-stage low-pass filtered deep brown noise with zero harsh high-frequency hiss,
-    evoking a warm distant waterfall or cozy cabin rumble.
+    1. sound_brown_noise.wav (Ocean Swell):
+    Heavily low-pass filtered deep rumble modulated by slow, overlapping 8-second
+    sinusoidal ocean wave swells so it rises and falls gently like distant surf.
     """
     total_len = NUM_SAMPLES + FADE_SAMPLES
     raw = [0.0] * total_len
 
-    a_int = one_pole_alpha(28.0)
-    a_lp1 = one_pole_alpha(380.0)
-    a_lp2 = one_pole_alpha(260.0)
-    a_lp3 = one_pole_alpha(190.0)
+    # Deep brown rumble + softer surf wash layer
+    a_brown = one_pole_alpha(26.0)
+    a_rumble_lp1 = one_pole_alpha(320.0)
+    a_rumble_lp2 = one_pole_alpha(190.0)
+
+    a_surf_lp1 = one_pole_alpha(720.0)
+    a_surf_lp2 = one_pole_alpha(460.0)
 
     brown = 0.0
-    lp1 = 0.0
-    lp2 = 0.0
-    lp3 = 0.0
+    rumble1 = rumble2 = 0.0
+    surf1 = surf2 = 0.0
 
-    # Settle filter states prior to recording
+    # Settle filters before capture
     for _ in range(SAMPLE_RATE // 2):
         white = (rng.uniform(-1.0, 1.0) + rng.uniform(-1.0, 1.0) + rng.uniform(-1.0, 1.0)) / 3.0
-        brown += a_int * (white - brown)
-        lp1 += a_lp1 * (brown - lp1)
-        lp2 += a_lp2 * (lp1 - lp2)
-        lp3 += a_lp3 * (lp2 - lp3)
+        brown += a_brown * (white - brown)
+        rumble1 += a_rumble_lp1 * (brown - rumble1)
+        rumble2 += a_rumble_lp2 * (rumble1 - rumble2)
+        surf1 += a_surf_lp1 * (brown - surf1)
+        surf2 += a_surf_lp2 * (surf1 - surf2)
 
     for i in range(total_len):
         t = i / SAMPLE_RATE
         white = (rng.uniform(-1.0, 1.0) + rng.uniform(-1.0, 1.0) + rng.uniform(-1.0, 1.0)) / 3.0
-        brown += a_int * (white - brown)
-        lp1 += a_lp1 * (brown - lp1)
-        lp2 += a_lp2 * (lp1 - lp2)
-        lp3 += a_lp3 * (lp2 - lp3)
+        brown += a_brown * (white - brown)
+        rumble1 += a_rumble_lp1 * (brown - rumble1)
+        rumble2 += a_rumble_lp2 * (rumble1 - rumble2)
 
-        # Very subtle slow airflow/waterfall modulation
-        swell = 0.93 + 0.07 * math.sin(2.0 * math.pi * (1.0 / 15.0) * t)
-        raw[i] = lp3 * swell
+        surf1 += a_surf_lp1 * (brown - surf1)
+        surf2 += a_surf_lp2 * (surf1 - surf2)
 
-    cleaned = dc_block(raw, cutoff_hz=18.0)
+        # Two overlapping 8-second ocean swells (exact 2 cycles in 16s)
+        wave_a = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t / 8.0) - 0.5 * math.pi)
+        wave_b = 0.5 + 0.5 * math.sin(2.0 * math.pi * (t / 8.0) + 0.5 * math.pi)
+        # Shape wave curves so crests swell broadly and troughs stay calm
+        swell_deep = 0.30 + 0.70 * (wave_a ** 1.35)
+        swell_surf = 0.12 + 0.88 * (0.65 * (wave_a ** 2.0) + 0.35 * (wave_b ** 2.0))
+
+        raw[i] = rumble2 * 1.15 * swell_deep + surf2 * 0.45 * swell_surf
+
+    cleaned = dc_block(raw, cutoff_hz=16.0)
     looped = equal_power_loop_crossfade(cleaned, NUM_SAMPLES, FADE_SAMPLES)
-    return soft_limit_and_normalize(looped, target_peak=0.46)
+    return normalize_peak(looped, TARGET_PEAK)
 
 
-def generate_rain(rng: random.Random) -> list[float]:
+def generate_pentatonic_chimes_and_drizzle(rng: random.Random) -> list[float]:
     """
-    Soft filtered pink-noise rainfall layered with gentle randomized water droplet taps
-    and subtle low-end ambient warmth.
+    2. sound_rain.wav (Pentatonic Chimes & Drizzle):
+    Very soft, sparse high-passed drizzle paired with gentle, resonant pentatonic
+    bell/chime notes (523.25, 587.33, 659.25, 783.99, 880.0 Hz) with smooth exponential decay.
     """
     total_len = NUM_SAMPLES + FADE_SAMPLES
-    bed = [0.0] * total_len
 
-    # Paul Kellet pink noise state variables
-    b0 = b1 = b2 = b3 = b4 = b5 = b6 = 0.0
-
-    a_rain_lp1 = one_pole_alpha(2100.0)
-    a_rain_lp2 = one_pole_alpha(1350.0)
-    a_warm_lp1 = one_pole_alpha(240.0)
-    a_warm_lp2 = one_pole_alpha(160.0)
-
-    rain_lp1 = 0.0
-    rain_lp2 = 0.0
-    warm_lp1 = 0.0
-    warm_lp2 = 0.0
-
-    # Settle filters
-    for _ in range(SAMPLE_RATE // 3):
-        w = rng.uniform(-1.0, 1.0)
-        b0 = 0.99886 * b0 + w * 0.0555179
-        b1 = 0.99332 * b1 + w * 0.0750759
-        b2 = 0.96900 * b2 + w * 0.1538520
-        b3 = 0.86650 * b3 + w * 0.3104856
-        b4 = 0.55000 * b4 + w * 0.5329522
-        b5 = -0.7616 * b5 - w * 0.0168980
-        pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362
-        b6 = w * 0.115926
-        rain_lp1 += a_rain_lp1 * (pink - rain_lp1)
-        rain_lp2 += a_rain_lp2 * (rain_lp1 - rain_lp2)
-        warm_lp1 += a_warm_lp1 * (pink - warm_lp1)
-        warm_lp2 += a_warm_lp2 * (warm_lp1 - warm_lp2)
+    # Very soft, sparse high-passed drizzle bed
+    drizzle_raw = [0.0] * total_len
+    hp_x_prev = 0.0
+    hp_y_prev = 0.0
+    r_hp = 1.0 - (2.0 * math.pi * 1100.0 / SAMPLE_RATE)
+    a_drizzle_lp = one_pole_alpha(4200.0)
+    drizzle_lp = 0.0
 
     for i in range(total_len):
         t = i / SAMPLE_RATE
-        w = (rng.uniform(-1.0, 1.0) + rng.uniform(-1.0, 1.0)) * 0.5
-        b0 = 0.99886 * b0 + w * 0.0555179
-        b1 = 0.99332 * b1 + w * 0.0750759
-        b2 = 0.96900 * b2 + w * 0.1538520
-        b3 = 0.86650 * b3 + w * 0.3104856
-        b4 = 0.55000 * b4 + w * 0.5329522
-        b5 = -0.7616 * b5 - w * 0.0168980
-        pink = b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362
-        b6 = w * 0.115926
+        # Sparse soft rain texture (gentle density modulation)
+        white = rng.uniform(-1.0, 1.0)
+        # Occasional micro-droplet shimmer in drizzle
+        if rng.random() < 0.015:
+            white *= 1.6
+        hp = white - hp_x_prev + r_hp * hp_y_prev
+        hp_x_prev = white
+        hp_y_prev = hp
+        drizzle_lp += a_drizzle_lp * (hp - drizzle_lp)
 
-        rain_lp1 += a_rain_lp1 * (pink - rain_lp1)
-        rain_lp2 += a_rain_lp2 * (rain_lp1 - rain_lp2)
+        gentle_breeze = 0.75 + 0.25 * math.sin(2.0 * math.pi * (t / 16.0))
+        drizzle_raw[i] = drizzle_lp * 0.045 * gentle_breeze
 
-        warm_lp1 += a_warm_lp1 * (pink - warm_lp1)
-        warm_lp2 += a_warm_lp2 * (warm_lp1 - warm_lp2)
+    drizzle_loop = equal_power_loop_crossfade(drizzle_raw, NUM_SAMPLES, FADE_SAMPLES)
 
-        swell = 0.91 + 0.09 * math.sin(2.0 * math.pi * (2.0 / 15.0) * t)
-        bed[i] = (rain_lp2 * 0.22 + warm_lp2 * 0.14) * swell
-
-    # Layer gentle randomized water droplet taps with natural bubble-chirp envelope
-    droplet_layer = [0.0] * total_len
-    num_droplets = 75
-    droplet_len = int(0.095 * SAMPLE_RATE)
-    for _ in range(num_droplets):
-        start_idx = rng.randint(0, total_len - droplet_len - 1)
-        base_freq = rng.uniform(440.0, 1180.0)
-        amp = rng.uniform(0.05, 0.14)
-        decay_rate = rng.uniform(32.0, 58.0)
-        chirp_amount = rng.uniform(0.10, 0.24)
-        phase = 0.0
-        for j in range(droplet_len):
-            dt = j / SAMPLE_RATE
-            attack = 1.0 - math.exp(-dt * 950.0)
-            env = attack * math.exp(-dt * decay_rate)
-            inst_freq = base_freq * (1.0 + chirp_amount * (1.0 - math.exp(-dt * 85.0)))
-            phase += 2.0 * math.pi * inst_freq / SAMPLE_RATE
-            droplet_layer[start_idx + j] += amp * env * math.sin(phase)
-
-    # Soften droplet transients slightly with a gentle low-pass
-    a_drop_lp = one_pole_alpha(2400.0)
-    drop_lp = 0.0
-    combined = [0.0] * total_len
-    for i in range(total_len):
-        drop_lp += a_drop_lp * (droplet_layer[i] - drop_lp)
-        combined[i] = bed[i] + drop_lp
-
-    cleaned = dc_block(combined, cutoff_hz=20.0)
-    looped = equal_power_loop_crossfade(cleaned, NUM_SAMPLES, FADE_SAMPLES)
-    return soft_limit_and_normalize(looped, target_peak=0.45)
-
-
-def generate_warm_hum(rng: random.Random) -> list[float]:
-    """
-    Lush, slow-breathing ambient lo-fi chord pad (Cmaj9 voicing) using detuned warm
-    harmonics, dynamic low-pass filtering, subtle tape warmth, and slow voice swells.
-    """
-    total_len = NUM_SAMPLES + FADE_SAMPLES
-
-    # Cmaj9 voicing (Hz): C2 (sub), C3, G3, B3, D4, E4
-    voices = [
-        # (freq_hz, base_amp, swell_hz, swell_phase)
-        (65.41, 0.24, 1.0 / 15.0, 0.0),
-        (130.81, 0.34, 2.0 / 15.0, 0.7),
-        (196.00, 0.26, 1.0 / 10.0, 1.8),
-        (246.94, 0.16, 1.0 / 7.5, 2.9),
-        (293.66, 0.15, 1.0 / 12.0, 4.1),
-        (329.63, 0.14, 1.0 / 9.0, 5.2),
+    # Resonant pentatonic bell/chime notes wrapped circularly for seamless loop boundary
+    pentatonic_freqs = [523.25, 587.33, 659.25, 783.99, 880.0]
+    # Natural, spacious chime sequence across the 16s loop: (time_sec, freq_hz, amplitude)
+    chime_events = [
+        (0.75, pentatonic_freqs[0], 0.42),   # C5
+        (3.20, pentatonic_freqs[2], 0.36),   # E5
+        (5.55, pentatonic_freqs[4], 0.32),   # A5
+        (8.10, pentatonic_freqs[3], 0.38),   # G5
+        (10.65, pentatonic_freqs[1], 0.35),  # D5
+        (13.15, pentatonic_freqs[2], 0.34),  # E5
     ]
-    detune_cents = (-6.5, 0.0, 6.5)
 
-    # Precompute phase steps and random initial phases for analog chorus richness
-    oscillators = []
-    for freq, amp, swell_hz, swell_phase in voices:
-        voice_oscs = []
-        for cents in detune_cents:
-            detuned_freq = freq * (2.0 ** (cents / 1200.0))
-            init_phase = rng.uniform(0.0, 2.0 * math.pi)
-            voice_oscs.append((detuned_freq, init_phase))
-        oscillators.append((amp, swell_hz, swell_phase, voice_oscs))
+    chime_buffer = [0.0] * NUM_SAMPLES
+    chime_duration_samples = int(4.2 * SAMPLE_RATE)
 
-    # Subtle warm tape noise floor
-    a_tape_int = one_pole_alpha(30.0)
-    a_tape_lp = one_pole_alpha(220.0)
-    tape_brown = 0.0
-    tape_lp = 0.0
+    for start_sec, freq, amp in chime_events:
+        start_idx = int(start_sec * SAMPLE_RATE)
+        for j in range(chime_duration_samples):
+            dt = j / SAMPLE_RATE
+            # Smooth attack prevents mallet click; gentle exponential tail rings naturally
+            attack = 1.0 - math.exp(-dt / 0.012)
+            env_fund = attack * math.exp(-dt / 1.15)
+            env_oct = attack * math.exp(-dt / 0.55)
+            env_shimmer = attack * math.exp(-dt / 0.25)
 
-    # Two cascaded dynamic low-pass stages for the chord pad
+            tone = (
+                1.00 * env_fund * math.sin(2.0 * math.pi * freq * dt)
+                + 0.22 * env_oct * math.sin(2.0 * math.pi * (2.0 * freq) * dt)
+                + 0.06 * env_shimmer * math.sin(2.0 * math.pi * (3.0 * freq) * dt)
+            )
+            chime_buffer[(start_idx + j) % NUM_SAMPLES] += amp * tone
+
+    combined = [drizzle_loop[i] + chime_buffer[i] for i in range(NUM_SAMPLES)]
+    return normalize_peak(combined, TARGET_PEAK)
+
+
+def soft_triangle_sine(phase: float) -> float:
+    """Band-limited warm blend of sine and soft triangle harmonics."""
+    tri = (8.0 / (math.pi ** 2)) * (
+        math.sin(phase)
+        - (1.0 / 9.0) * math.sin(3.0 * phase)
+        + (1.0 / 25.0) * math.sin(5.0 * phase)
+    )
+    return 0.65 * math.sin(phase) + 0.35 * tri
+
+
+def generate_lofi_chord_pad(rng: random.Random) -> list[float]:
+    """
+    3. sound_warm_hum.wav (Lo-Fi Ambient Chord Pad):
+    Warm 4-chord progression (4s per chord: Fmaj7, Em7, Dm7, Cmaj7) synthesized using
+    soft fundamental + octave + fifth sine/triangle harmonics with smooth crossfaded
+    envelopes that wrap circularly across the 16-second loop.
+    """
+    # 4 chords x 4 seconds = 16 seconds
+    chords = [
+        # Fmaj7: F2, A3, C4, E4
+        [87.31, 220.00, 261.63, 329.63],
+        # Em7: E2, G3, B3, D4
+        [82.41, 196.00, 246.94, 293.66],
+        # Dm7: D2, F3, A3, C4
+        [73.42, 174.61, 220.00, 261.63],
+        # Cmaj7: C2, E3, G3, B3
+        [65.41, 164.81, 196.00, 246.94],
+    ]
+
+    chord_len = 4 * SAMPLE_RATE
+    xfade_len = int(1.25 * SAMPLE_RATE)  # 1.25s smooth overlap on each side
+    total_chord_window = chord_len + xfade_len
+
+    pad_buffer = [0.0] * NUM_SAMPLES
+
+    for chord_idx, note_freqs in enumerate(chords):
+        chord_start = chord_idx * chord_len - (xfade_len // 2)
+        # Random gentle phase offsets per note so harmonics never spike together
+        note_phases = [rng.uniform(0.0, 2.0 * math.pi) for _ in note_freqs]
+
+        for j in range(total_chord_window):
+            # Smooth raised-cosine fade-in & fade-out envelope
+            if j < xfade_len:
+                env = 0.5 * (1.0 - math.cos(math.pi * j / xfade_len))
+            elif j >= total_chord_window - xfade_len:
+                rem = total_chord_window - 1 - j
+                env = 0.5 * (1.0 - math.cos(math.pi * rem / xfade_len))
+            else:
+                env = 1.0
+
+            t = j / SAMPLE_RATE
+            sample_val = 0.0
+            for note_idx, freq in enumerate(note_freqs):
+                base_phase = 2.0 * math.pi * freq * t + note_phases[note_idx]
+                # Fundamental + soft octave (2*f) + soft fifth (1.5*f)
+                fundamental = soft_triangle_sine(base_phase)
+                octave = soft_triangle_sine(2.0 * base_phase)
+                fifth = math.sin(1.5 * base_phase)
+                note_weight = 1.25 if note_idx == 0 else 0.90
+                sample_val += note_weight * (
+                    0.68 * fundamental + 0.20 * octave + 0.12 * fifth
+                )
+
+            out_idx = (chord_start + j) % NUM_SAMPLES
+            pad_buffer[out_idx] += env * (sample_val / len(note_freqs))
+
+    # Apply a smooth circular two-pass low-pass filter for warm lo-fi velvet tone
+    a_pad_lp = one_pole_alpha(780.0)
     lp1 = 0.0
     lp2 = 0.0
-
-    raw = [0.0] * total_len
-    for i in range(total_len):
-        t = i / SAMPLE_RATE
-
-        pad_sample = 0.0
-        for amp, swell_hz, swell_phase, voice_oscs in oscillators:
-            # Slow organic voice breathing between 0.55 and 1.0
-            voice_swell = 0.775 + 0.225 * math.sin(2.0 * math.pi * swell_hz * t + swell_phase)
-            detune_sum = 0.0
-            for detuned_freq, init_phase in voice_oscs:
-                p = 2.0 * math.pi * detuned_freq * t + init_phase
-                # Warm analog harmonic stack (fundamental + gentle 2nd & 3rd partials)
-                detune_sum += (
-                    math.sin(p)
-                    + 0.26 * math.sin(2.0 * p)
-                    + 0.09 * math.sin(3.0 * p)
-                )
-            pad_sample += (amp / len(detune_cents)) * voice_swell * detune_sum
-
-        # Master slow filter & amplitude swell (breathes across the 15s loop)
-        filter_lfo = 0.5 + 0.5 * math.sin(2.0 * math.pi * (1.0 / 15.0) * t - 0.5 * math.pi)
-        cutoff_hz = 310.0 + 260.0 * filter_lfo
-        a_pad_lp = one_pole_alpha(cutoff_hz)
-        lp1 += a_pad_lp * (pad_sample - lp1)
+    # Warm up filter using the tail of pad_buffer so index 0 starts in steady state
+    for i in range(NUM_SAMPLES - SAMPLE_RATE, NUM_SAMPLES):
+        lp1 += a_pad_lp * (pad_buffer[i] - lp1)
         lp2 += a_pad_lp * (lp1 - lp2)
 
-        master_swell = 0.84 + 0.16 * math.sin(2.0 * math.pi * (2.0 / 15.0) * t + 0.4)
+    filtered = [0.0] * NUM_SAMPLES
+    for i in range(NUM_SAMPLES):
+        lp1 += a_pad_lp * (pad_buffer[i] - lp1)
+        lp2 += a_pad_lp * (lp1 - lp2)
+        filtered[i] = lp2
 
-        # Tiny lo-fi tape warmth
-        w = rng.uniform(-1.0, 1.0)
-        tape_brown += a_tape_int * (w - tape_brown)
-        tape_lp += a_tape_lp * (tape_brown - tape_lp)
-
-        raw[i] = lp2 * master_swell + tape_lp * 0.025
-
-    cleaned = dc_block(raw, cutoff_hz=18.0)
-    looped = equal_power_loop_crossfade(cleaned, NUM_SAMPLES, FADE_SAMPLES)
-    return soft_limit_and_normalize(looped, target_peak=0.44)
+    return normalize_peak(filtered, TARGET_PEAK)
 
 
 def main() -> None:
-    rng = random.Random(2026)
+    rng = random.Random(202612)
 
     generators = [
-        ("sound_brown_noise.wav", generate_brown_noise),
-        ("sound_rain.wav", generate_rain),
-        ("sound_warm_hum.wav", generate_warm_hum),
+        ("sound_brown_noise.wav", generate_ocean_swell),
+        ("sound_rain.wav", generate_pentatonic_chimes_and_drizzle),
+        ("sound_warm_hum.wav", generate_lofi_chord_pad),
     ]
 
     for filename, generator in generators:
         filepath = os.path.join(RAW_DIR, filename)
         samples = generator(rng)
         write_mono_wav(filepath, samples)
+        peak = max((abs(s) for s in samples), default=0.0)
         size_kb = os.path.getsize(filepath) / 1024.0
-        print(f"Generated {filepath} ({len(samples)} samples, {DURATION_SECONDS}s, {size_kb:.1f} KB)")
+        print(
+            f"Generated {filepath} "
+            f"({len(samples)} samples, {DURATION_SECONDS}s, peak={peak:.2f}, {size_kb:.1f} KB)",
+        )
 
 
 if __name__ == "__main__":
