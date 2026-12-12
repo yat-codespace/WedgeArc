@@ -4,14 +4,17 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -21,13 +24,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
+import com.kookyphantom.wedgearc.data.local.ThemeMode
+import com.kookyphantom.wedgearc.ui.onboarding.WelcomeLandingScreen
 import com.kookyphantom.wedgearc.ui.routines.RoutinesScreen
+import com.kookyphantom.wedgearc.ui.settings.SettingsScreen
 import com.kookyphantom.wedgearc.ui.stats.StatsScreen
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import com.kookyphantom.wedgearc.ui.timer.TimerScreen
@@ -41,6 +51,7 @@ private enum class WedgeArcDestination(
     TIMER("Timer", Icons.Rounded.Timer, Icons.Outlined.Timer),
     ROUTINES("Routines", Icons.Rounded.Repeat, Icons.Outlined.Repeat),
     STATS("Stats", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
+    SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -48,8 +59,25 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            WedgeArcTheme {
-                WedgeArcApp()
+            val context = LocalContext.current
+            val prefsManager = remember { AppPreferencesManager.getInstance(context) }
+            val themeMode by prefsManager.themeMode.collectAsStateWithLifecycle()
+            val hasCompletedOnboarding by prefsManager.hasCompletedOnboarding.collectAsStateWithLifecycle()
+
+            val useDarkTheme = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            WedgeArcTheme(darkTheme = useDarkTheme) {
+                if (!hasCompletedOnboarding) {
+                    WelcomeLandingScreen(
+                        onGetStarted = { prefsManager.completeOnboarding() },
+                    )
+                } else {
+                    WedgeArcApp()
+                }
             }
         }
     }
@@ -102,6 +130,9 @@ fun WedgeArcApp(
             WedgeArcDestination.STATS -> StatsScreen(
                 modifier = contentModifier,
             )
+            WedgeArcDestination.SETTINGS -> SettingsScreen(
+                modifier = contentModifier,
+            )
         }
     }
 }
@@ -110,29 +141,6 @@ fun WedgeArcApp(
 @Composable
 private fun WedgeArcNavigationPreview() {
     WedgeArcTheme {
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    WedgeArcDestination.entries.forEach { destination ->
-                        NavigationBarItem(
-                            selected = destination == WedgeArcDestination.TIMER,
-                            onClick = {},
-                            icon = {
-                                Icon(
-                                    imageVector = destination.selectedIcon,
-                                    contentDescription = destination.label,
-                                )
-                            },
-                            label = { Text(destination.label) },
-                        )
-                    }
-                }
-            },
-        ) { innerPadding ->
-            RoutinesScreen(
-                onStartRoutine = {},
-                modifier = Modifier.padding(innerPadding),
-            )
-        }
+        WedgeArcApp()
     }
 }
