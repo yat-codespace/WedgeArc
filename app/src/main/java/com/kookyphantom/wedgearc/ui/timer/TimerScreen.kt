@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Card
@@ -58,6 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,6 +133,9 @@ fun TimerScreen(
                         hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
                 }
+                TimerEvent.RoutineStepAdvanced -> {
+                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
             }
         }
     }
@@ -160,6 +165,7 @@ fun TimerScreen(
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             viewModel.reset()
         },
+        onClearRoutine = viewModel::clearRoutine,
         onOpenSoundscape = { showSoundscapeSheet = true },
         modifier = modifier,
     )
@@ -189,6 +195,7 @@ fun TimerScreenContent(
     onSelectPreset: (Int) -> Unit,
     onTogglePlayPause: () -> Unit,
     onReset: () -> Unit,
+    onClearRoutine: () -> Unit,
     onOpenSoundscape: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -203,12 +210,65 @@ fun TimerScreenContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        OutlinedTextField(
-            value = uiState.currentTaskName,
-            onValueChange = onTaskNameChange,
+        Column(
             modifier = Modifier
                 .widthIn(max = 420.dp)
                 .fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            uiState.activeRoutineStep?.let { stepInfo ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Repeat,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = stepInfo.badgeText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onClearRoutine,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = "Exit routine",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = uiState.currentTaskName,
+                onValueChange = onTaskNameChange,
+                modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             textStyle = MaterialTheme.typography.titleMedium,
@@ -250,10 +310,11 @@ fun TimerScreenContent(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,
             ),
-            keyboardActions = KeyboardActions(
-                onDone = { focusManager.clearFocus() },
-            ),
-        )
+                keyboardActions = KeyboardActions(
+                    onDone = { focusManager.clearFocus() },
+                ),
+            )
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -673,14 +734,22 @@ private fun TimerScreenLightPreview() {
                     totalSeconds = 25 * 60,
                     remainingSeconds = 18 * 60 + 42,
                     isRunning = true,
-                    currentTaskName = "Design system architecture",
+                    currentTaskName = "Deep Focus",
                     selectedPresetMinutes = 25,
+                    activeRoutineStep = ActiveRoutineStepInfo(
+                        routineName = "Deep Work Sprint",
+                        stepIndex = 1,
+                        totalSteps = 3,
+                        stepTitle = "Deep Focus",
+                        stepDurationMinutes = 25,
+                    ),
                 ),
                 activeAmbientCount = 2,
                 onTaskNameChange = {},
                 onSelectPreset = {},
                 onTogglePlayPause = {},
                 onReset = {},
+                onClearRoutine = {},
                 onOpenSoundscape = {},
                 modifier = Modifier.padding(innerPadding),
             )
@@ -710,6 +779,7 @@ private fun TimerScreenDarkPreview() {
                 onSelectPreset = {},
                 onTogglePlayPause = {},
                 onReset = {},
+                onClearRoutine = {},
                 onOpenSoundscape = {},
                 modifier = Modifier.padding(innerPadding),
             )

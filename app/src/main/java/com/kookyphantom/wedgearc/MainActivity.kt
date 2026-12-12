@@ -93,6 +93,10 @@ fun WedgeArcApp(
                 viewModel = timerViewModel,
             )
             WedgeArcDestination.ROUTINES -> RoutinesScreen(
+                onStartRoutine = { routine ->
+                    timerViewModel.startRoutine(routine)
+                    selectedDestination = WedgeArcDestination.TIMER
+                },
                 modifier = contentModifier,
             )
             WedgeArcDestination.STATS -> StatsScreen(
@@ -125,7 +129,10 @@ private fun WedgeArcNavigationPreview() {
                 }
             },
         ) { innerPadding ->
-            RoutinesScreen(modifier = Modifier.padding(innerPadding))
+            RoutinesScreen(
+                onStartRoutine = {},
+                modifier = Modifier.padding(innerPadding),
+            )
         }
     }
 }

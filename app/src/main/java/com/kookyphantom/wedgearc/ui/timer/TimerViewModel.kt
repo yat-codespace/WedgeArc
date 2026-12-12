@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import com.kookyphantom.wedgearc.audio.AmbientSound
 import com.kookyphantom.wedgearc.audio.AmbientTrackState
+import com.kookyphantom.wedgearc.data.local.RoutineWithSteps
 import com.kookyphantom.wedgearc.service.TimerService
 import com.kookyphantom.wedgearc.service.TimerSessionCoordinator
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 sealed interface TimerEvent {
     data object CompletionHaptic : TimerEvent
+    data object RoutineStepAdvanced : TimerEvent
 }
 
 /**
@@ -60,6 +62,16 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
         coordinator.updateTaskName(taskName)
     }
 
+    fun startRoutine(routine: RoutineWithSteps) {
+        if (routine.orderedSteps.isEmpty()) return
+        coordinator.startRoutine(routine)
+        promoteForegroundService()
+    }
+
+    fun clearRoutine() {
+        coordinator.clearRoutine()
+    }
+
     fun togglePlayPause() {
         if (uiState.value.isRunning) {
             pause()
@@ -70,11 +82,7 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     fun start() {
         coordinator.start()
-        val app = getApplication<Application>()
-        ContextCompat.startForegroundService(
-            app,
-            TimerService.createActionIntent(app, TimerService.ACTION_START),
-        )
+        promoteForegroundService()
     }
 
     fun pause() {
@@ -95,6 +103,14 @@ class TimerViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleAmbientMixPlayback() {
         ambientAudioManager.toggleMixPlayback()
+    }
+
+    private fun promoteForegroundService() {
+        val app = getApplication<Application>()
+        ContextCompat.startForegroundService(
+            app,
+            TimerService.createActionIntent(app, TimerService.ACTION_START),
+        )
     }
 
     override fun onCleared() {
