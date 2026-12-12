@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -56,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +69,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kookyphantom.wedgearc.data.local.RoutineEntity
 import com.kookyphantom.wedgearc.data.local.RoutineStepEntity
 import com.kookyphantom.wedgearc.data.local.RoutineWithSteps
+import com.kookyphantom.wedgearc.billing.ProEntitlementManager
+import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 
 @Composable
@@ -75,10 +79,14 @@ fun RoutinesScreen(
     modifier: Modifier = Modifier,
     viewModel: RoutinesViewModel = viewModel(),
 ) {
+    val context = LocalContext.current
+    val entitlementManager = remember { ProEntitlementManager.getInstance(context) }
+    val isPro by entitlementManager.isPro.collectAsStateWithLifecycle()
     val routines by viewModel.routines.collectAsStateWithLifecycle()
 
     RoutinesScreenContent(
         routines = routines,
+        isPro = isPro,
         onStartRoutine = onStartRoutine,
         onCreateRoutine = viewModel::createRoutine,
         onDeleteRoutine = viewModel::deleteRoutine,
@@ -90,12 +98,15 @@ fun RoutinesScreen(
 @Composable
 fun RoutinesScreenContent(
     routines: List<RoutineWithSteps>,
+    isPro: Boolean = true,
     onStartRoutine: (RoutineWithSteps) -> Unit,
     onCreateRoutine: (String, List<Pair<String, Int>>) -> Unit,
     onDeleteRoutine: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
+    var paywallHighlight by rememberSaveable { mutableStateOf<String?>(null) }
+    val customRoutineCount = routines.count { !it.routine.isTemplate }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -122,17 +133,37 @@ fun RoutinesScreenContent(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            FilledTonalButton(
-                onClick = { showCreateSheet = true },
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "New")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { paywallHighlight = "Unlock unlimited custom routines, multi-soundscape layering, and 45m+ focus blocks." },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = if (isPro) "Pro" else "Go Pro")
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        if (!isPro && customRoutineCount >= 1) {
+                            paywallHighlight = "Free accounts include 1 custom routine alongside the built-in templates. Upgrade to WedgeArc Pro for unlimited routines."
+                        } else {
+                            showCreateSheet = true
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "New")
+                }
             }
         }
 
@@ -167,6 +198,13 @@ fun RoutinesScreenContent(
                 }
             }
         }
+    }
+
+    paywallHighlight?.let { highlight ->
+        WedgeArcPaywallSheet(
+            featureHighlight = highlight,
+            onDismiss = { paywallHighlight = null },
+        )
     }
 
     if (showCreateSheet) {

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -68,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -96,6 +98,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kookyphantom.wedgearc.audio.AmbientSound
 import com.kookyphantom.wedgearc.audio.AmbientTrackState
+import com.kookyphantom.wedgearc.billing.ProEntitlementManager
+import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -115,7 +119,10 @@ fun TimerScreen(
     val view = LocalView.current
     val context = LocalContext.current
 
+    val entitlementManager = remember { ProEntitlementManager.getInstance(context) }
+    val isPro by entitlementManager.isPro.collectAsStateWithLifecycle()
     var showSoundscapeSheet by rememberSaveable { mutableStateOf(false) }
+    var paywallHighlight by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -142,11 +149,16 @@ fun TimerScreen(
 
     TimerScreenContent(
         uiState = uiState,
+        isPro = isPro,
         activeAmbientCount = ambientTracks.values.count { it.isEnabled },
         onTaskNameChange = viewModel::updateTaskName,
         onSelectPreset = { minutes ->
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            viewModel.selectPreset(minutes)
+            if (minutes >= 45 && !isPro) {
+                paywallHighlight = "Extended 45m+ focus wedges are included in WedgeArc Pro."
+            } else {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.selectPreset(minutes)
+            }
         },
         onTogglePlayPause = {
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -170,6 +182,13 @@ fun TimerScreen(
         modifier = modifier,
     )
 
+    paywallHighlight?.let { highlight ->
+        WedgeArcPaywallSheet(
+            featureHighlight = highlight,
+            onDismiss = { paywallHighlight = null },
+        )
+    }
+
     if (showSoundscapeSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -178,8 +197,16 @@ fun TimerScreen(
         ) {
             SoundscapeSheetContent(
                 tracks = ambientTracks,
+                isPro = isPro,
                 isMixPlaying = isAmbientMixPlaying,
-                onToggleSound = viewModel::setAmbientSoundEnabled,
+                onToggleSound = { sound, enabled ->
+                    val currentlyEnabledCount = ambientTracks.values.count { it.isEnabled }
+                    if (enabled && !isPro && currentlyEnabledCount >= 1) {
+                        paywallHighlight = "Layering multiple ambient sounds simultaneously is a WedgeArc Pro feature."
+                    } else {
+                        viewModel.setAmbientSoundEnabled(sound, enabled)
+                    }
+                },
                 onVolumeChange = viewModel::setAmbientVolume,
                 onToggleMixPlayback = viewModel::toggleAmbientMixPlayback,
             )
@@ -190,6 +217,7 @@ fun TimerScreen(
 @Composable
 fun TimerScreenContent(
     uiState: TimerUiState,
+    isPro: Boolean = true,
     activeAmbientCount: Int,
     onTaskNameChange: (String) -> Unit,
     onSelectPreset: (Int) -> Unit,
@@ -375,14 +403,27 @@ fun TimerScreenContent(
             ) {
                 TimerUiState.QUICK_SELECT_MINUTES.forEach { minutes ->
                     val isSelected = uiState.selectedPresetMinutes == minutes
+                    val isLocked = minutes >= 45 && !isPro
                     FilterChip(
                         selected = isSelected,
                         onClick = { onSelectPreset(minutes) },
                         label = {
-                            Text(
-                                text = "${minutes}m",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = "${minutes}m",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                if (isLocked) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = "Pro preset",
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                }
+                            }
                         },
                     )
                 }
@@ -468,6 +509,7 @@ fun TimerScreenContent(
 @Composable
 private fun SoundscapeSheetContent(
     tracks: Map<AmbientSound, AmbientTrackState>,
+    isPro: Boolean = true,
     isMixPlaying: Boolean,
     onToggleSound: (AmbientSound, Boolean) -> Unit,
     onVolumeChange: (AmbientSound, Float) -> Unit,
