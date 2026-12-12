@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Signed release bundles & keystores
+app/release/
+*.aab
+*.jks
