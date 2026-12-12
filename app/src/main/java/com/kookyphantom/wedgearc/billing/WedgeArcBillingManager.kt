@@ -185,7 +185,8 @@ class WedgeArcBillingManager private constructor(context: Context) : PurchasesUp
             .setProductList(products)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { result, detailsList ->
+        billingClient.queryProductDetailsAsync(params) { result, productDetailsResult ->
+            val detailsList = productDetailsResult.productDetailsList
             if (result.responseCode == BillingClient.BillingResponseCode.OK && detailsList.isNotEmpty()) {
                 val updated = _productDetailsMap.value.toMutableMap()
                 detailsList.forEach { updated[it.productId] = it }
