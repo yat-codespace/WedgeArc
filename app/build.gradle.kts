@@ -41,6 +41,12 @@ android {
 }
 
 dependencies {
+    constraints {
+        implementation("androidx.fragment:fragment:1.8.5") {
+            because("Fixes Google Play Console outdated SDK warning for transitive fragment:1.1.0")
+        }
+    }
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
