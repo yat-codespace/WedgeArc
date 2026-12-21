@@ -43,6 +43,10 @@ import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import com.kookyphantom.wedgearc.ui.timer.TimerScreen
 import com.kookyphantom.wedgearc.ui.timer.TimerViewModel
 
+private object AppSession {
+    var hasShownWelcome: Boolean = false
+}
+
 private enum class WedgeArcDestination(
     val label: String,
     val selectedIcon: ImageVector,
@@ -62,7 +66,7 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             val prefsManager = remember { AppPreferencesManager.getInstance(context) }
             val themeMode by prefsManager.themeMode.collectAsStateWithLifecycle()
-            val hasCompletedOnboarding by prefsManager.hasCompletedOnboarding.collectAsStateWithLifecycle()
+            var showWelcome by remember { mutableStateOf(!AppSession.hasShownWelcome) }
 
             val useDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -71,9 +75,12 @@ class MainActivity : ComponentActivity() {
             }
 
             WedgeArcTheme(darkTheme = useDarkTheme) {
-                if (!hasCompletedOnboarding) {
+                if (showWelcome) {
                     WelcomeLandingScreen(
-                        onGetStarted = { prefsManager.completeOnboarding() },
+                        onGetStarted = {
+                            AppSession.hasShownWelcome = true
+                            showWelcome = false
+                        },
                     )
                 } else {
                     WedgeArcApp()

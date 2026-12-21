@@ -34,16 +34,20 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,6 +72,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -103,6 +108,7 @@ import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -122,6 +128,7 @@ fun TimerScreen(
     val entitlementManager = remember { ProEntitlementManager.getInstance(context) }
     val isPro by entitlementManager.isPro.collectAsStateWithLifecycle()
     var showSoundscapeSheet by rememberSaveable { mutableStateOf(false) }
+    var showCustomDurationDialog by rememberSaveable { mutableStateOf(false) }
     var paywallHighlight by rememberSaveable { mutableStateOf<String?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -154,10 +161,17 @@ fun TimerScreen(
         onTaskNameChange = viewModel::updateTaskName,
         onSelectPreset = { minutes ->
             if (minutes >= 45 && !isPro) {
-                paywallHighlight = "Extended 45m+ focus wedges are included in WedgeArc Pro."
+                paywallHighlight = "Unlock 45m+ deep focus sessions and the Custom Time Dial (1–180 min) with WedgeArc Pro."
             } else {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.selectPreset(minutes)
+            }
+        },
+        onOpenCustomDuration = {
+            if (!isPro) {
+                paywallHighlight = "Set any duration from 1 to 180 minutes with the Custom Time Dial, plus unlock the 45m preset in WedgeArc Pro."
+            } else {
+                showCustomDurationDialog = true
             }
         },
         onTogglePlayPause = {
@@ -181,6 +195,18 @@ fun TimerScreen(
         onOpenSoundscape = { showSoundscapeSheet = true },
         modifier = modifier,
     )
+
+    if (showCustomDurationDialog) {
+        CustomDurationDialog(
+            initialMinutes = uiState.selectedPresetMinutes.coerceIn(1, 180),
+            onConfirm = { minutes ->
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                viewModel.selectPreset(minutes)
+                showCustomDurationDialog = false
+            },
+            onDismiss = { showCustomDurationDialog = false },
+        )
+    }
 
     paywallHighlight?.let { highlight ->
         WedgeArcPaywallSheet(
@@ -215,12 +241,106 @@ fun TimerScreen(
 }
 
 @Composable
+private fun CustomDurationDialog(
+    initialMinutes: Int,
+    onConfirm: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedMinutes by rememberSaveable { mutableIntStateOf(initialMinutes.coerceIn(1, 180)) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Custom Duration",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    FilledTonalIconButton(
+                        onClick = {
+                            selectedMinutes = (selectedMinutes - if (selectedMinutes > 15) 5 else 1)
+                                .coerceAtLeast(1)
+                        },
+                        enabled = selectedMinutes > 1,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Decrease duration",
+                        )
+                    }
+
+                    Text(
+                        text = "${selectedMinutes}m",
+                        style = MaterialTheme.typography.displaySmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+
+                    FilledTonalIconButton(
+                        onClick = {
+                            selectedMinutes = (selectedMinutes + if (selectedMinutes >= 15) 5 else 1)
+                                .coerceAtMost(180)
+                        },
+                        enabled = selectedMinutes < 180,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Increase duration",
+                        )
+                    }
+                }
+
+                Slider(
+                    value = selectedMinutes.toFloat(),
+                    onValueChange = { selectedMinutes = it.roundToInt().coerceIn(1, 180) },
+                    valueRange = 1f..180f,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = "Choose any focus wedge from 1 to 180 minutes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedMinutes) },
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(text = "Set Timer")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "Cancel")
+            }
+        },
+    )
+}
+
+@Composable
 fun TimerScreenContent(
     uiState: TimerUiState,
     isPro: Boolean = true,
     activeAmbientCount: Int,
     onTaskNameChange: (String) -> Unit,
     onSelectPreset: (Int) -> Unit,
+    onOpenCustomDuration: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onReset: () -> Unit,
     onClearRoutine: () -> Unit,
@@ -228,6 +348,7 @@ fun TimerScreenContent(
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
+    val isCustomSelected = !TimerUiState.QUICK_SELECT_MINUTES.contains(uiState.selectedPresetMinutes)
 
     Column(
         modifier = modifier
@@ -297,47 +418,47 @@ fun TimerScreenContent(
                 value = uiState.currentTaskName,
                 onValueChange = onTaskNameChange,
                 modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(16.dp),
-            textStyle = MaterialTheme.typography.titleMedium,
-            placeholder = {
-                Text(
-                    text = "What are you focusing on?",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.Edit,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            trailingIcon = {
-                if (uiState.currentTaskName.isNotEmpty()) {
-                    IconButton(
-                        onClick = { onTaskNameChange("") },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Clear,
-                            contentDescription = "Clear task title",
-                            modifier = Modifier.size(20.dp),
-                        )
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                textStyle = MaterialTheme.typography.titleMedium,
+                placeholder = {
+                    Text(
+                        text = "What are you focusing on?",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                trailingIcon = {
+                    if (uiState.currentTaskName.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onTaskNameChange("") },
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Clear,
+                                contentDescription = "Clear task title",
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
-                }
-            },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surface,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-            ),
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Done,
-            ),
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                ),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done,
+                ),
                 keyboardActions = KeyboardActions(
                     onDone = { focusManager.clearFocus() },
                 ),
@@ -427,6 +548,29 @@ fun TimerScreenContent(
                         },
                     )
                 }
+
+                FilterChip(
+                    selected = isCustomSelected,
+                    onClick = onOpenCustomDuration,
+                    label = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = if (isCustomSelected) "${uiState.selectedPresetMinutes}m" else "+ Custom",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            if (!isPro) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = "Pro custom duration",
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                        }
+                    },
+                )
             }
 
             Spacer(modifier = Modifier.height(16.dp))

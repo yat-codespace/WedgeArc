@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
@@ -66,12 +67,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kookyphantom.wedgearc.billing.ProEntitlementManager
 import com.kookyphantom.wedgearc.data.local.RoutineEntity
 import com.kookyphantom.wedgearc.data.local.RoutineStepEntity
 import com.kookyphantom.wedgearc.data.local.RoutineWithSteps
-import com.kookyphantom.wedgearc.billing.ProEntitlementManager
 import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
+
+private const val FREE_MAX_STEP_MINUTES = 30
+private const val PRO_MAX_STEP_MINUTES = 180
+private const val FREE_MAX_STEPS = 3
 
 @Composable
 fun RoutinesScreen(
@@ -135,7 +140,9 @@ fun RoutinesScreenContent(
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
-                    onClick = { paywallHighlight = "Unlock unlimited custom routines, multi-soundscape layering, and 45m+ focus blocks." },
+                    onClick = {
+                        paywallHighlight = "Unlock unlimited custom routines, 45m+ & custom durations, and multi-soundscape layering."
+                    },
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AutoAwesome,
@@ -214,6 +221,8 @@ fun RoutinesScreenContent(
             sheetState = sheetState,
         ) {
             CreateRoutineSheetContent(
+                isPro = isPro,
+                onRequirePro = { message -> paywallHighlight = message },
                 onSave = { name, steps ->
                     onCreateRoutine(name, steps)
                     showCreateSheet = false
@@ -379,6 +388,8 @@ private class StepDraft(
 
 @Composable
 private fun CreateRoutineSheetContent(
+    isPro: Boolean,
+    onRequirePro: (String) -> Unit,
     onSave: (String, List<Pair<String, Int>>) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -390,9 +401,10 @@ private fun CreateRoutineSheetContent(
         )
     }
 
+    val maxStepMinutes = if (isPro) PRO_MAX_STEP_MINUTES else FREE_MAX_STEP_MINUTES
     val canSave = routineName.isNotBlank() &&
         stepDrafts.isNotEmpty() &&
-        stepDrafts.all { it.title.isNotBlank() && (it.minutes > 0) }
+        stepDrafts.all { it.title.isNotBlank() && it.minutes in 1..maxStepMinutes }
 
     Column(
         modifier = Modifier
@@ -418,12 +430,25 @@ private fun CreateRoutineSheetContent(
             shape = RoundedCornerShape(14.dp),
         )
 
-        Text(
-            text = "Micro-steps",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Micro-steps",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!isPro) {
+                Text(
+                    text = "Free: up to $FREE_MAX_STEPS steps • ${FREE_MAX_STEP_MINUTES}m max",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         stepDrafts.forEachIndexed { index, draft ->
             Surface(
@@ -506,15 +531,25 @@ private fun CreateRoutineSheetContent(
 
                             FilledTonalIconButton(
                                 onClick = {
-                                    if (draft.minutes < 120) {
-                                        draft.minutes += if (draft.minutes >= 10) 5 else 1
+                                    val stepDelta = if (draft.minutes >= 10) 5 else 1
+                                    val nextMinutes = draft.minutes + stepDelta
+                                    if (!isPro && nextMinutes > FREE_MAX_STEP_MINUTES) {
+                                        onRequirePro(
+                                            "Steps longer than $FREE_MAX_STEP_MINUTES minutes (45m, 60m, 75m+) are included in WedgeArc Pro.",
+                                        )
+                                    } else if (draft.minutes < PRO_MAX_STEP_MINUTES) {
+                                        draft.minutes = nextMinutes.coerceAtMost(PRO_MAX_STEP_MINUTES)
                                     }
                                 },
-                                enabled = draft.minutes < 120,
+                                enabled = draft.minutes < PRO_MAX_STEP_MINUTES,
                                 modifier = Modifier.size(36.dp),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Add,
+                                    imageVector = if (!isPro && draft.minutes >= FREE_MAX_STEP_MINUTES) {
+                                        Icons.Rounded.Lock
+                                    } else {
+                                        Icons.Rounded.Add
+                                    },
                                     contentDescription = "Increase minutes",
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -526,11 +561,23 @@ private fun CreateRoutineSheetContent(
         }
 
         TextButton(
-            onClick = { stepDrafts.add(StepDraft("", 5)) },
+            onClick = {
+                if (!isPro && stepDrafts.size >= FREE_MAX_STEPS) {
+                    onRequirePro(
+                        "Adding more than $FREE_MAX_STEPS micro-steps per routine is a WedgeArc Pro feature.",
+                    )
+                } else {
+                    stepDrafts.add(StepDraft("", 5))
+                }
+            },
             modifier = Modifier.align(Alignment.Start),
         ) {
             Icon(
-                imageVector = Icons.Rounded.Add,
+                imageVector = if (!isPro && stepDrafts.size >= FREE_MAX_STEPS) {
+                    Icons.Rounded.Lock
+                } else {
+                    Icons.Rounded.Add
+                },
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
