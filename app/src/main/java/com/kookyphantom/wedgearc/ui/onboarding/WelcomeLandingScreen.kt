@@ -1,5 +1,7 @@
 package com.kookyphantom.wedgearc.ui.onboarding
 
+import com.kookyphantom.wedgearc.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -132,7 +134,7 @@ fun WelcomeLandingScreen(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                 ) {
                     Text(
-                        text = "VISUAL FOCUS & MOMENTUM",
+                        text = stringResource(R.string.welcome_badge),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -143,7 +145,7 @@ fun WelcomeLandingScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Welcome to WedgeArc",
+                    text = stringResource(R.string.welcome_title),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -152,7 +154,7 @@ fun WelcomeLandingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "See time shrink at a glance, stack friction-free micro-steps, and focus without streak guilt.",
+                    text = stringResource(R.string.welcome_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -164,20 +166,20 @@ fun WelcomeLandingScreen(
                     LandingFeatureCard(
                         icon = Icons.Rounded.Timelapse,
                         accentColor = MaterialTheme.colorScheme.primary,
-                        title = "Tactile Radial Wedge",
-                        description = "Watch remaining time disappear smoothly so time blindness fades away.",
+                        title = stringResource(R.string.welcome_f1_title),
+                        description = stringResource(R.string.welcome_f1_desc),
                     )
                     LandingFeatureCard(
                         icon = Icons.Rounded.Repeat,
                         accentColor = MaterialTheme.colorScheme.secondary,
-                        title = "Micro-Step Routines",
-                        description = "Chain tiny 2-minute warm-ups into effortless deep work sprints.",
+                        title = stringResource(R.string.welcome_f2_title),
+                        description = stringResource(R.string.welcome_f2_desc),
                     )
                     LandingFeatureCard(
                         icon = Icons.Rounded.GraphicEq,
                         accentColor = MaterialTheme.colorScheme.tertiary,
-                        title = "Offline Soundscapes",
-                        description = "Blend Ocean Swells, Pentatonic Chimes, and Lo-Fi Pads anywhere.",
+                        title = stringResource(R.string.welcome_f3_title),
+                        description = stringResource(R.string.welcome_f3_desc),
                     )
                 }
             }
@@ -193,7 +195,7 @@ fun WelcomeLandingScreen(
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Text(
-                    text = "Start Focusing",
+                    text = stringResource(R.string.welcome_cta),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )

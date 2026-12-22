@@ -1,5 +1,7 @@
 package com.kookyphantom.wedgearc.ui.timer
 
+import com.kookyphantom.wedgearc.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -161,7 +163,7 @@ fun TimerScreen(
         onTaskNameChange = viewModel::updateTaskName,
         onSelectPreset = { minutes ->
             if (minutes >= 45 && !isPro) {
-                paywallHighlight = "Unlock 45m+ deep focus sessions and the Custom Time Dial (1–180 min) with WedgeArc Pro."
+                paywallHighlight = context.getString(R.string.timer_paywall_preset)
             } else {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 viewModel.selectPreset(minutes)
@@ -169,7 +171,7 @@ fun TimerScreen(
         },
         onOpenCustomDuration = {
             if (!isPro) {
-                paywallHighlight = "Set any duration from 1 to 180 minutes with the Custom Time Dial, plus unlock the 45m preset in WedgeArc Pro."
+                paywallHighlight = context.getString(R.string.timer_paywall_custom)
             } else {
                 showCustomDurationDialog = true
             }
@@ -228,7 +230,7 @@ fun TimerScreen(
                 onToggleSound = { sound, enabled ->
                     val currentlyEnabledCount = ambientTracks.values.count { it.isEnabled }
                     if (enabled && !isPro && currentlyEnabledCount >= 1) {
-                        paywallHighlight = "Layering multiple ambient sounds simultaneously is a WedgeArc Pro feature."
+                        paywallHighlight = context.getString(R.string.timer_paywall_mix)
                     } else {
                         viewModel.setAmbientSoundEnabled(sound, enabled)
                     }
@@ -252,7 +254,7 @@ private fun CustomDurationDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Custom Duration",
+                text = stringResource(R.string.timer_custom_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -276,7 +278,7 @@ private fun CustomDurationDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Decrease duration",
+                            contentDescription = stringResource(R.string.timer_custom_dec),
                         )
                     }
 
@@ -298,7 +300,7 @@ private fun CustomDurationDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Add,
-                            contentDescription = "Increase duration",
+                            contentDescription = stringResource(R.string.timer_custom_inc),
                         )
                     }
                 }
@@ -311,7 +313,7 @@ private fun CustomDurationDialog(
                 )
 
                 Text(
-                    text = "Choose any focus wedge from 1 to 180 minutes.",
+                    text = stringResource(R.string.timer_custom_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -322,12 +324,12 @@ private fun CustomDurationDialog(
                 onClick = { onConfirm(selectedMinutes) },
                 shape = RoundedCornerShape(12.dp),
             ) {
-                Text(text = "Set Timer")
+                Text(text = stringResource(R.string.timer_custom_set))
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(text = "Cancel")
+                Text(text = stringResource(R.string.common_cancel))
             }
         },
     )
@@ -405,7 +407,7 @@ fun TimerScreenContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Clear,
-                                contentDescription = "Exit routine",
+                                contentDescription = stringResource(R.string.timer_exit_routine),
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -423,7 +425,7 @@ fun TimerScreenContent(
                 textStyle = MaterialTheme.typography.titleMedium,
                 placeholder = {
                     Text(
-                        text = "What are you focusing on?",
+                        text = stringResource(R.string.timer_task_placeholder),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -443,7 +445,7 @@ fun TimerScreenContent(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Clear,
-                                contentDescription = "Clear task title",
+                                contentDescription = stringResource(R.string.timer_clear_task),
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -496,10 +498,10 @@ fun TimerScreenContent(
 
             Text(
                 text = when {
-                    uiState.isCompleted -> "Session complete"
-                    uiState.isRunning -> "Focusing"
-                    uiState.remainingSeconds < uiState.totalSeconds -> "Paused"
-                    else -> "${uiState.selectedPresetMinutes} min focus"
+                    uiState.isCompleted -> stringResource(R.string.timer_status_complete)
+                    uiState.isRunning -> stringResource(R.string.timer_status_focusing)
+                    uiState.remainingSeconds < uiState.totalSeconds -> stringResource(R.string.timer_status_paused)
+                    else -> stringResource(R.string.timer_status_ready, uiState.selectedPresetMinutes)
                 },
                 style = MaterialTheme.typography.labelLarge,
                 color = if (uiState.isCompleted) {
@@ -540,7 +542,7 @@ fun TimerScreenContent(
                                 if (isLocked) {
                                     Icon(
                                         imageVector = Icons.Rounded.Lock,
-                                        contentDescription = "Pro preset",
+                                        contentDescription = stringResource(R.string.timer_pro_preset),
                                         modifier = Modifier.size(13.dp),
                                     )
                                 }
@@ -558,13 +560,13 @@ fun TimerScreenContent(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                text = if (isCustomSelected) "${uiState.selectedPresetMinutes}m" else "+ Custom",
+                                text = if (isCustomSelected) "${uiState.selectedPresetMinutes}m" else stringResource(R.string.timer_custom_chip),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                             if (!isPro) {
                                 Icon(
                                     imageVector = Icons.Rounded.Lock,
-                                    contentDescription = "Pro custom duration",
+                                    contentDescription = stringResource(R.string.timer_pro_custom),
                                     modifier = Modifier.size(13.dp),
                                 )
                             }
@@ -588,7 +590,7 @@ fun TimerScreenContent(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Reset timer",
+                        contentDescription = stringResource(R.string.timer_reset),
                     )
                 }
 
@@ -612,9 +614,9 @@ fun TimerScreenContent(
                                 Icons.Rounded.PlayArrow
                             },
                             contentDescription = if (running) {
-                                "Pause timer"
+                                stringResource(R.string.timer_pause)
                             } else {
-                                "Start timer"
+                                stringResource(R.string.timer_start)
                             },
                             modifier = Modifier.size(34.dp),
                         )
@@ -637,9 +639,9 @@ fun TimerScreenContent(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (activeAmbientCount > 0) {
-                        "Soundscape • $activeAmbientCount"
+                        stringResource(R.string.timer_soundscape_count, activeAmbientCount)
                     } else {
-                        "Soundscape"
+                        stringResource(R.string.timer_soundscape)
                     },
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
@@ -675,12 +677,12 @@ private fun SoundscapeSheetContent(
         ) {
             Column {
                 Text(
-                    text = "Soundscape",
+                    text = stringResource(R.string.timer_soundscape),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Mix ambient sounds for deep focus",
+                    text = stringResource(R.string.timer_soundscape_sub),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -694,7 +696,7 @@ private fun SoundscapeSheetContent(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = if (isMixPlaying) "Pause Mix" else "Play Mix")
+                    Text(text = if (isMixPlaying) stringResource(R.string.timer_pause_mix) else stringResource(R.string.timer_play_mix))
                 }
             }
         }
@@ -743,11 +745,15 @@ private fun SoundscapeSheetContent(
                             )
                             Column {
                                 Text(
-                                    text = sound.displayName,
+                                    text = when (sound) {
+                                        AmbientSound.BROWN_NOISE -> stringResource(R.string.sound_brown_noise)
+                                        AmbientSound.RAIN -> stringResource(R.string.sound_rain)
+                                        AmbientSound.WARM_HUM -> stringResource(R.string.sound_warm_hum)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    text = "${(track.volume * 100).toInt()}% volume",
+                                    text = stringResource(R.string.timer_volume_pct, (track.volume * 100).toInt()),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

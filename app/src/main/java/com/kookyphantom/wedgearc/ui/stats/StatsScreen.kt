@@ -1,5 +1,8 @@
 package com.kookyphantom.wedgearc.ui.stats
 
+import com.kookyphantom.wedgearc.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import android.content.res.Configuration
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
@@ -77,12 +80,12 @@ fun StatsScreenContent(
         item {
             Column {
                 Text(
-                    text = "Stats",
+                    text = stringResource(R.string.stats_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Every focus minute adds up — resume anytime at your own pace",
+                    text = stringResource(R.string.stats_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -95,16 +98,16 @@ fun StatsScreenContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SummaryMetricCard(
-                    label = "Total Focus",
+                    label = stringResource(R.string.stats_total_focus),
                     value = "${uiState.totalFocusMinutes}",
-                    unit = "minutes",
+                    unit = stringResource(R.string.stats_minutes),
                     icon = Icons.Rounded.Schedule,
                     modifier = Modifier.weight(1f),
                 )
                 SummaryMetricCard(
-                    label = "Sessions",
+                    label = stringResource(R.string.stats_sessions),
                     value = "${uiState.sessionsCompleted}",
-                    unit = "completed",
+                    unit = stringResource(R.string.stats_completed),
                     icon = Icons.Rounded.CheckCircleOutline,
                     modifier = Modifier.weight(1f),
                 )
@@ -117,7 +120,7 @@ fun StatsScreenContent(
 
         item {
             Text(
-                text = "Recent Sessions",
+                text = stringResource(R.string.stats_recent),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 4.dp),
@@ -132,7 +135,7 @@ fun StatsScreenContent(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Text(
-                        text = "No completed focus wedges yet. Start a quick 5m or 25m session whenever you're ready.",
+                        text = stringResource(R.string.stats_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(20.dp),
@@ -237,7 +240,7 @@ private fun WeeklyFocusChartCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "Last 7 Days",
+                    text = stringResource(R.string.stats_last_7_days),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -247,7 +250,7 @@ private fun WeeklyFocusChartCard(
                     color = MaterialTheme.colorScheme.primaryContainer,
                 ) {
                     Text(
-                        text = "$weekTotal min",
+                        text = stringResource(R.string.stats_min_short, weekTotal),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -389,7 +392,7 @@ private fun RecentSessionRow(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = formatSessionTimestamp(session.completedAtMillis),
+                    text = formatSessionTimestamp(LocalContext.current, session.completedAtMillis),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -412,15 +415,15 @@ private fun RecentSessionRow(
     }
 }
 
-private fun formatSessionTimestamp(epochMillis: Long): String {
+private fun formatSessionTimestamp(context: android.content.Context, epochMillis: Long): String {
     val zoneId = ZoneId.systemDefault()
     val dateTime = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
     val date = dateTime.toLocalDate()
     val today = LocalDate.now(zoneId)
     val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
     return when (date) {
-        today -> "Today, ${dateTime.format(timeFormatter)}"
-        today.minusDays(1) -> "Yesterday, ${dateTime.format(timeFormatter)}"
+        today -> context.getString(R.string.stats_today, dateTime.format(timeFormatter))
+        today.minusDays(1) -> context.getString(R.string.stats_yesterday, dateTime.format(timeFormatter))
         else -> dateTime.format(DateTimeFormatter.ofPattern("MMM d, h:mm a", Locale.getDefault()))
     }
 }

@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,8 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,12 +32,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
 import com.kookyphantom.wedgearc.data.local.ThemeMode
+import com.kookyphantom.wedgearc.ui.i18n.wrapWithLocale
+import com.kookyphantom.wedgearc.ui.onboarding.LanguagePickerScreen
+import com.kookyphantom.wedgearc.ui.onboarding.TutorialOverlay
 import com.kookyphantom.wedgearc.ui.onboarding.WelcomeLandingScreen
 import com.kookyphantom.wedgearc.ui.routines.RoutinesScreen
 import com.kookyphantom.wedgearc.ui.settings.SettingsScreen
@@ -48,14 +56,14 @@ private object AppSession {
 }
 
 private enum class WedgeArcDestination(
-    val label: String,
+    val labelRes: Int,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    TIMER("Timer", Icons.Rounded.Timer, Icons.Outlined.Timer),
-    ROUTINES("Routines", Icons.Rounded.Repeat, Icons.Outlined.Repeat),
-    STATS("Stats", Icons.Rounded.BarChart, Icons.Outlined.BarChart),
-    SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
+    TIMER(R.string.nav_timer, Icons.Rounded.Timer, Icons.Outlined.Timer),
+    ROUTINES(R.string.nav_routines, Icons.Rounded.Repeat, Icons.Outlined.Repeat),
+    STATS(R.string.nav_stats, Icons.Rounded.BarChart, Icons.Outlined.BarChart),
+    SETTINGS(R.string.nav_settings, Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
 class MainActivity : ComponentActivity() {
@@ -63,10 +71,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val context = LocalContext.current
-            val prefsManager = remember { AppPreferencesManager.getInstance(context) }
+            val baseContext = LocalContext.current
+            val prefsManager = remember { AppPreferencesManager.getInstance(baseContext) }
             val themeMode by prefsManager.themeMode.collectAsStateWithLifecycle()
+            val languageCode by prefsManager.languageCode.collectAsStateWithLifecycle()
+            val hasSelectedLanguage by prefsManager.hasSelectedLanguage.collectAsStateWithLifecycle()
+
             var showWelcome by remember { mutableStateOf(!AppSession.hasShownWelcome) }
+            var showLanguagePicker by remember { mutableStateOf(false) }
+
+            val localizedContext = remember(baseContext, languageCode) {
+                baseContext.wrapWithLocale(languageCode)
+            }
 
             val useDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -74,16 +90,35 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            WedgeArcTheme(darkTheme = useDarkTheme) {
-                if (showWelcome) {
-                    WelcomeLandingScreen(
-                        onGetStarted = {
-                            AppSession.hasShownWelcome = true
-                            showWelcome = false
-                        },
-                    )
-                } else {
-                    WedgeArcApp()
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+            ) {
+                WedgeArcTheme(darkTheme = useDarkTheme) {
+                    when {
+                        showWelcome -> {
+                            WelcomeLandingScreen(
+                                onGetStarted = {
+                                    AppSession.hasShownWelcome = true
+                                    showWelcome = false
+                                    showLanguagePicker = !hasSelectedLanguage
+                                },
+                            )
+                        }
+                        showLanguagePicker -> {
+                            LanguagePickerScreen(
+                                selectedCode = languageCode,
+                                onSelectLanguage = { prefsManager.setLanguage(it) },
+                                onContinue = {
+                                    prefsManager.markLanguageSelected()
+                                    showLanguagePicker = false
+                                },
+                            )
+                        }
+                        else -> {
+                            WedgeArcApp()
+                        }
+                    }
                 }
             }
         }
@@ -94,51 +129,81 @@ class MainActivity : ComponentActivity() {
 fun WedgeArcApp(
     timerViewModel: TimerViewModel = viewModel(),
 ) {
-    var selectedDestination by rememberSaveable { mutableStateOf(WedgeArcDestination.TIMER) }
+    val context = LocalContext.current
+    val prefsManager = remember { AppPreferencesManager.getInstance(context) }
+    val dontShowTutorialAgain by prefsManager.dontShowTutorialAgain.collectAsStateWithLifecycle()
+    val replayRequested by prefsManager.tutorialReplayRequested.collectAsStateWithLifecycle()
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        bottomBar = {
-            NavigationBar {
-                WedgeArcDestination.entries.forEach { destination ->
-                    val isSelected = selectedDestination == destination
-                    NavigationBarItem(
-                        selected = isSelected,
-                        onClick = { selectedDestination = destination },
-                        icon = {
-                            Icon(
-                                imageVector = if (isSelected) {
-                                    destination.selectedIcon
-                                } else {
-                                    destination.unselectedIcon
-                                },
-                                contentDescription = destination.label,
-                            )
-                        },
-                        label = { Text(text = destination.label) },
-                    )
+    var selectedDestination by rememberSaveable { mutableStateOf(WedgeArcDestination.TIMER) }
+    var showTutorial by rememberSaveable { mutableStateOf(!dontShowTutorialAgain) }
+
+    LaunchedEffect(replayRequested) {
+        if (replayRequested) {
+            selectedDestination = WedgeArcDestination.TIMER
+            showTutorial = true
+            prefsManager.consumeTutorialReplay()
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            bottomBar = {
+                NavigationBar {
+                    WedgeArcDestination.entries.forEach { destination ->
+                        val isSelected = selectedDestination == destination
+                        val label = stringResource(destination.labelRes)
+                        NavigationBarItem(
+                            selected = isSelected,
+                            onClick = { selectedDestination = destination },
+                            icon = {
+                                Icon(
+                                    imageVector = if (isSelected) {
+                                        destination.selectedIcon
+                                    } else {
+                                        destination.unselectedIcon
+                                    },
+                                    contentDescription = label,
+                                )
+                            },
+                            label = { Text(text = label) },
+                        )
+                    }
                 }
+            },
+        ) { innerPadding ->
+            val contentModifier = Modifier.padding(innerPadding)
+            when (selectedDestination) {
+                WedgeArcDestination.TIMER -> TimerScreen(
+                    modifier = contentModifier,
+                    viewModel = timerViewModel,
+                )
+                WedgeArcDestination.ROUTINES -> RoutinesScreen(
+                    onStartRoutine = { routine ->
+                        timerViewModel.startRoutine(routine)
+                        selectedDestination = WedgeArcDestination.TIMER
+                    },
+                    modifier = contentModifier,
+                )
+                WedgeArcDestination.STATS -> StatsScreen(
+                    modifier = contentModifier,
+                )
+                WedgeArcDestination.SETTINGS -> SettingsScreen(
+                    modifier = contentModifier,
+                    onReplayTutorial = {
+                        selectedDestination = WedgeArcDestination.TIMER
+                    },
+                )
             }
-        },
-    ) { innerPadding ->
-        val contentModifier = Modifier.padding(innerPadding)
-        when (selectedDestination) {
-            WedgeArcDestination.TIMER -> TimerScreen(
-                modifier = contentModifier,
-                viewModel = timerViewModel,
-            )
-            WedgeArcDestination.ROUTINES -> RoutinesScreen(
-                onStartRoutine = { routine ->
-                    timerViewModel.startRoutine(routine)
-                    selectedDestination = WedgeArcDestination.TIMER
+        }
+
+        if (showTutorial && selectedDestination == WedgeArcDestination.TIMER) {
+            TutorialOverlay(
+                initialDontShowAgain = dontShowTutorialAgain,
+                onFinish = { dontShow ->
+                    prefsManager.setDontShowTutorialAgain(dontShow)
+                    showTutorial = false
                 },
-                modifier = contentModifier,
-            )
-            WedgeArcDestination.STATS -> StatsScreen(
-                modifier = contentModifier,
-            )
-            WedgeArcDestination.SETTINGS -> SettingsScreen(
-                modifier = contentModifier,
             )
         }
     }

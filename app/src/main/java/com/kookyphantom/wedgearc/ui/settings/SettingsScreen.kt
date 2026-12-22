@@ -17,10 +17,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,11 +46,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kookyphantom.wedgearc.R
 import com.kookyphantom.wedgearc.billing.ProEntitlementManager
 import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
+import com.kookyphantom.wedgearc.data.local.SUPPORTED_LANGUAGES
 import com.kookyphantom.wedgearc.data.local.ThemeMode
 import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
 import com.kookyphantom.wedgearc.ui.onboarding.WedgeArcLogo
@@ -56,16 +62,23 @@ import com.kookyphantom.wedgearc.ui.onboarding.WedgeArcLogo
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
+    onReplayTutorial: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefsManager = remember { AppPreferencesManager.getInstance(context) }
     val entitlementManager = remember { ProEntitlementManager.getInstance(context) }
 
     val themeMode by prefsManager.themeMode.collectAsStateWithLifecycle()
+    val languageCode by prefsManager.languageCode.collectAsStateWithLifecycle()
     val isPro by entitlementManager.isPro.collectAsStateWithLifecycle()
 
     var showPaywall by rememberSaveable { mutableStateOf(false) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+
+    val currentLanguageLabel = remember(languageCode) {
+        SUPPORTED_LANGUAGES.firstOrNull { it.code == languageCode }?.nativeName ?: "English"
+    }
 
     val versionInfo = remember {
         runCatching {
@@ -94,12 +107,12 @@ fun SettingsScreen(
             WedgeArcLogo(modifier = Modifier.size(52.dp))
             Column {
                 Text(
-                    text = "Settings",
+                    text = stringResource(R.string.settings_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Personalize your focus environment",
+                    text = stringResource(R.string.settings_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -131,12 +144,12 @@ fun SettingsScreen(
                     )
                     Column {
                         Text(
-                            text = "Appearance",
+                            text = stringResource(R.string.settings_appearance),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Switch between light, dark, or system theme",
+                            text = stringResource(R.string.settings_appearance_sub),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -148,10 +161,15 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     ThemeMode.entries.forEach { mode ->
+                        val labelRes = when (mode) {
+                            ThemeMode.SYSTEM -> R.string.theme_system
+                            ThemeMode.LIGHT -> R.string.theme_light
+                            ThemeMode.DARK -> R.string.theme_dark
+                        }
                         FilterChip(
                             selected = themeMode == mode,
                             onClick = { prefsManager.setThemeMode(mode) },
-                            label = { Text(mode.label) },
+                            label = { Text(stringResource(labelRes)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -159,7 +177,7 @@ fun SettingsScreen(
             }
         }
 
-        // Membership & About Card
+        // Language, Tutorial, Membership & About Card
         ElevatedCard(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -169,9 +187,45 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 SettingsRowItem(
+                    icon = Icons.Rounded.Language,
+                    title = stringResource(R.string.settings_language),
+                    subtitle = stringResource(R.string.settings_language_sub),
+                    trailingBadge = currentLanguageLabel,
+                    onClick = { showLanguageSheet = true },
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+
+                SettingsRowItem(
+                    icon = Icons.Rounded.School,
+                    title = stringResource(R.string.settings_replay_tutorial),
+                    subtitle = stringResource(R.string.settings_replay_tutorial_sub),
+                    onClick = {
+                        prefsManager.requestTutorialReplay()
+                        onReplayTutorial()
+                    },
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+
+                SettingsRowItem(
                     icon = Icons.Rounded.AutoAwesome,
-                    title = if (isPro) "WedgeArc Pro Active" else "Upgrade to WedgeArc Pro",
-                    subtitle = if (isPro) "All soundscapes, routines & presets unlocked" else "Unlock multi-sound mixing & unlimited routines",
+                    title = if (isPro) {
+                        stringResource(R.string.settings_pro_active)
+                    } else {
+                        stringResource(R.string.settings_pro_upgrade)
+                    },
+                    subtitle = if (isPro) {
+                        stringResource(R.string.settings_pro_active_sub)
+                    } else {
+                        stringResource(R.string.settings_pro_upgrade_sub)
+                    },
                     trailingBadge = if (isPro) "PRO" else null,
                     onClick = { showPaywall = true },
                 )
@@ -183,8 +237,8 @@ fun SettingsScreen(
 
                 SettingsRowItem(
                     icon = Icons.Rounded.PrivacyTip,
-                    title = "Privacy Policy",
-                    subtitle = "How WedgeArc protects your focus data",
+                    title = stringResource(R.string.settings_privacy),
+                    subtitle = stringResource(R.string.settings_privacy_sub),
                     onClick = { showPrivacyPolicy = true },
                 )
 
@@ -195,8 +249,8 @@ fun SettingsScreen(
 
                 SettingsRowItem(
                     icon = Icons.Rounded.RocketLaunch,
-                    title = "View Welcome Screen",
-                    subtitle = "Replay the WedgeArc introduction tour",
+                    title = stringResource(R.string.settings_welcome),
+                    subtitle = stringResource(R.string.settings_welcome_sub),
                     onClick = { prefsManager.resetOnboarding() },
                 )
 
@@ -223,12 +277,12 @@ fun SettingsScreen(
                         )
                         Column {
                             Text(
-                                text = "App Version",
+                                text = stringResource(R.string.settings_version),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "WedgeArc • Offline-First Focus",
+                                text = stringResource(R.string.settings_version_sub),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -246,6 +300,63 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLanguageSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showLanguageSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_language),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SUPPORTED_LANGUAGES.forEach { lang ->
+                    val isSelected = lang.code == languageCode
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                prefsManager.setLanguage(lang.code)
+                                showLanguageSheet = false
+                            }
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column {
+                            Text(
+                                text = lang.nativeName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = lang.englishName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                     }
                 }
             }
@@ -273,31 +384,31 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = "Privacy Policy",
+                    text = stringResource(R.string.settings_privacy),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Effective Date: December 2026",
+                    text = stringResource(R.string.privacy_effective),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
 
                 PolicySection(
-                    heading = "1. Local-First Focus Data",
-                    body = "Your focus session logs, custom micro-step routines, and theme preferences are stored locally on your device using Android Room and SharedPreferences. WedgeArc does not require an account and never uploads your task titles or session history to external servers.",
+                    heading = stringResource(R.string.privacy_s1_h),
+                    body = stringResource(R.string.privacy_s1_b),
                 )
                 PolicySection(
-                    heading = "2. Zero Third-Party Tracking",
-                    body = "WedgeArc contains no third-party advertising SDKs, behavioral trackers, or cross-app profiling.",
+                    heading = stringResource(R.string.privacy_s2_h),
+                    body = stringResource(R.string.privacy_s2_b),
                 )
                 PolicySection(
-                    heading = "3. Google Play Billing",
-                    body = "Optional WedgeArc Pro subscriptions and lifetime unlocks are processed securely by Google Play. WedgeArc receives only an anonymous purchase token and entitlement status to unlock Pro features.",
+                    heading = stringResource(R.string.privacy_s3_h),
+                    body = stringResource(R.string.privacy_s3_b),
                 )
                 PolicySection(
-                    heading = "4. Data Deletion",
-                    body = "You can delete custom routines inside the app at any time or clear all local data via Android System Settings > Apps > WedgeArc > Storage.",
+                    heading = stringResource(R.string.privacy_s4_h),
+                    body = stringResource(R.string.privacy_s4_b),
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -306,7 +417,7 @@ fun SettingsScreen(
                     onClick = { showPrivacyPolicy = false },
                     modifier = Modifier.align(Alignment.End),
                 ) {
-                    Text("Close")
+                    Text(stringResource(R.string.common_close))
                 }
             }
         }
