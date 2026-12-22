@@ -1,5 +1,7 @@
 package com.kookyphantom.wedgearc.ui.routines
 
+import com.kookyphantom.wedgearc.R
+import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -109,6 +111,7 @@ fun RoutinesScreenContent(
     onDeleteRoutine: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     var showCreateSheet by rememberSaveable { mutableStateOf(false) }
     var paywallHighlight by rememberSaveable { mutableStateOf<String?>(null) }
     val customRoutineCount = routines.count { !it.routine.isTemplate }
@@ -125,12 +128,12 @@ fun RoutinesScreenContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Routines",
+                    text = stringResource(R.string.routines_title),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Micro-step stacks for effortless momentum",
+                    text = stringResource(R.string.routines_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -141,7 +144,7 @@ fun RoutinesScreenContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(
                     onClick = {
-                        paywallHighlight = "Unlock unlimited custom routines, 45m+ & custom durations, and multi-soundscape layering."
+                        paywallHighlight = context.getString(R.string.routines_paywall_general)
                     },
                 ) {
                     Icon(
@@ -150,13 +153,13 @@ fun RoutinesScreenContent(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = if (isPro) "Pro" else "Go Pro")
+                    Text(text = if (isPro) stringResource(R.string.common_pro) else stringResource(R.string.common_go_pro))
                 }
 
                 FilledTonalButton(
                     onClick = {
                         if (!isPro && customRoutineCount >= 1) {
-                            paywallHighlight = "Free accounts include 1 custom routine alongside the built-in templates. Upgrade to WedgeArc Pro for unlimited routines."
+                            paywallHighlight = context.getString(R.string.routines_paywall_count)
                         } else {
                             showCreateSheet = true
                         }
@@ -169,7 +172,7 @@ fun RoutinesScreenContent(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "New")
+                    Text(text = stringResource(R.string.routines_new))
                 }
             }
         }
@@ -182,7 +185,7 @@ fun RoutinesScreenContent(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Tap New to build a micro-step routine.",
+                    text = stringResource(R.string.routines_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -278,7 +281,7 @@ private fun RoutineCard(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                             ) {
                                 Text(
-                                    text = "Template",
+                                    text = stringResource(R.string.routines_template),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -288,7 +291,7 @@ private fun RoutineCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${routineWithSteps.totalMinutes} min • ${orderedSteps.size} steps",
+                        text = stringResource(R.string.routines_meta, routineWithSteps.totalMinutes, orderedSteps.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -372,7 +375,7 @@ private fun RoutineCard(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Start Routine")
+                Text(text = stringResource(R.string.routines_start))
             }
         }
     }
@@ -393,11 +396,12 @@ private fun CreateRoutineSheetContent(
     onSave: (String, List<Pair<String, Int>>) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val context = LocalContext.current
     var routineName by rememberSaveable { mutableStateOf("") }
     val stepDrafts = remember {
         mutableStateListOf(
-            StepDraft("Warm-up", 2),
-            StepDraft("Focus block", 15),
+            StepDraft(context.getString(R.string.routines_default_warmup), 2),
+            StepDraft(context.getString(R.string.routines_default_focus), 15),
         )
     }
 
@@ -415,7 +419,7 @@ private fun CreateRoutineSheetContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = "Create Routine",
+            text = stringResource(R.string.routines_create_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
@@ -423,8 +427,8 @@ private fun CreateRoutineSheetContent(
         OutlinedTextField(
             value = routineName,
             onValueChange = { routineName = it },
-            label = { Text("Routine name") },
-            placeholder = { Text("e.g., Afternoon Reset") },
+            label = { Text(stringResource(R.string.routines_name_label)) },
+            placeholder = { Text(stringResource(R.string.routines_name_hint)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -436,14 +440,14 @@ private fun CreateRoutineSheetContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Micro-steps",
+                text = stringResource(R.string.routines_micro_steps),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (!isPro) {
                 Text(
-                    text = "Free: up to $FREE_MAX_STEPS steps • ${FREE_MAX_STEP_MINUTES}m max",
+                    text = stringResource(R.string.routines_free_limit, FREE_MAX_STEPS, FREE_MAX_STEP_MINUTES),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -466,7 +470,7 @@ private fun CreateRoutineSheetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Step ${index + 1}",
+                            text = stringResource(R.string.routines_step_num, index + 1),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -487,7 +491,7 @@ private fun CreateRoutineSheetContent(
                     OutlinedTextField(
                         value = draft.title,
                         onValueChange = { draft.title = it },
-                        label = { Text("Step title") },
+                        label = { Text(stringResource(R.string.routines_step_title)) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -499,7 +503,7 @@ private fun CreateRoutineSheetContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Duration",
+                            text = stringResource(R.string.routines_duration),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -535,7 +539,7 @@ private fun CreateRoutineSheetContent(
                                     val nextMinutes = draft.minutes + stepDelta
                                     if (!isPro && nextMinutes > FREE_MAX_STEP_MINUTES) {
                                         onRequirePro(
-                                            "Steps longer than $FREE_MAX_STEP_MINUTES minutes (45m, 60m, 75m+) are included in WedgeArc Pro.",
+                                            context.getString(R.string.routines_paywall_duration, FREE_MAX_STEP_MINUTES),
                                         )
                                     } else if (draft.minutes < PRO_MAX_STEP_MINUTES) {
                                         draft.minutes = nextMinutes.coerceAtMost(PRO_MAX_STEP_MINUTES)
@@ -564,7 +568,7 @@ private fun CreateRoutineSheetContent(
             onClick = {
                 if (!isPro && stepDrafts.size >= FREE_MAX_STEPS) {
                     onRequirePro(
-                        "Adding more than $FREE_MAX_STEPS micro-steps per routine is a WedgeArc Pro feature.",
+                        context.getString(R.string.routines_paywall_steps, FREE_MAX_STEPS),
                     )
                 } else {
                     stepDrafts.add(StepDraft("", 5))
@@ -582,7 +586,7 @@ private fun CreateRoutineSheetContent(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "Add Step")
+            Text(text = stringResource(R.string.routines_add_step))
         }
 
         Row(
@@ -593,7 +597,7 @@ private fun CreateRoutineSheetContent(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f),
             ) {
-                Text(text = "Cancel")
+                Text(text = stringResource(R.string.common_cancel))
             }
 
             Button(
@@ -605,7 +609,7 @@ private fun CreateRoutineSheetContent(
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(14.dp),
             ) {
-                Text(text = "Save Routine")
+                Text(text = stringResource(R.string.routines_save))
             }
         }
     }

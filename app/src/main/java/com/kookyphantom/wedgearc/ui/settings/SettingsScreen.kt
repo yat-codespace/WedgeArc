@@ -389,26 +389,26 @@ fun SettingsScreen(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = "Effective Date: December 2026",
+                    text = stringResource(R.string.privacy_effective),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
 
                 PolicySection(
-                    heading = "1. Local-First Focus Data",
-                    body = "Your focus session logs, custom micro-step routines, and theme preferences are stored locally on your device using Android Room and SharedPreferences. WedgeArc does not require an account and never uploads your task titles or session history to external servers.",
+                    heading = stringResource(R.string.privacy_s1_h),
+                    body = stringResource(R.string.privacy_s1_b),
                 )
                 PolicySection(
-                    heading = "2. Zero Third-Party Tracking",
-                    body = "WedgeArc contains no third-party advertising SDKs, behavioral trackers, or cross-app profiling.",
+                    heading = stringResource(R.string.privacy_s2_h),
+                    body = stringResource(R.string.privacy_s2_b),
                 )
                 PolicySection(
-                    heading = "3. Google Play Billing",
-                    body = "Optional WedgeArc Pro subscriptions and lifetime unlocks are processed securely by Google Play. WedgeArc receives only an anonymous purchase token and entitlement status to unlock Pro features.",
+                    heading = stringResource(R.string.privacy_s3_h),
+                    body = stringResource(R.string.privacy_s3_b),
                 )
                 PolicySection(
-                    heading = "4. Data Deletion",
-                    body = "You can delete custom routines inside the app at any time or clear all local data via Android System Settings > Apps > WedgeArc > Storage.",
+                    heading = stringResource(R.string.privacy_s4_h),
+                    body = stringResource(R.string.privacy_s4_b),
                 )
 
                 Spacer(modifier = Modifier.height(4.dp))
