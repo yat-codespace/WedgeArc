@@ -1,5 +1,7 @@
 package com.kookyphantom.wedgearc.ui.onboarding
 
+import androidx.compose.animation.core.animateRectAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,46 +28,81 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kookyphantom.wedgearc.R
 
+enum class TutorialTarget {
+    TASK_FIELD,
+    RADIAL_WEDGE,
+    PRESET_CHIPS,
+    PLAY_RESET,
+    SOUNDSCAPE,
+    BOTTOM_NAV,
+}
+
+class TutorialTargetRegistry {
+    val targets = mutableStateMapOf<TutorialTarget, Rect>()
+
+    fun update(target: TutorialTarget, rect: Rect) {
+        targets[target] = rect
+    }
+}
+
+val LocalTutorialTargets = staticCompositionLocalOf<TutorialTargetRegistry?> { null }
+
+@Composable
+fun Modifier.registerTutorialTarget(target: TutorialTarget): Modifier {
+    val registry = LocalTutorialTargets.current ?: return this
+    return this.onGloballyPositioned { coordinates ->
+        if (coordinates.isAttached) {
+            registry.update(target, coordinates.boundsInRoot())
+        }
+    }
+}
+
 private data class TutorialStep(
+    val target: TutorialTarget,
     val titleRes: Int,
     val bodyRes: Int,
-    // Normalized spotlight rect (top, height, horizontal inset fraction)
-    val topFraction: Float,
-    val heightFraction: Float,
-    val horizontalInsetFraction: Float,
     val cardAtBottom: Boolean,
+    val paddingDp: Float = 10f,
+    val cornerRadiusDp: Float = 20f,
 )
 
 private val TUTORIAL_STEPS = listOf(
-    TutorialStep(R.string.tour_step_1_title, R.string.tour_step_1_body, 0.06f, 0.10f, 0.05f, true),
-    TutorialStep(R.string.tour_step_2_title, R.string.tour_step_2_body, 0.17f, 0.34f, 0.10f, true),
-    TutorialStep(R.string.tour_step_3_title, R.string.tour_step_3_body, 0.52f, 0.10f, 0.05f, false),
-    TutorialStep(R.string.tour_step_4_title, R.string.tour_step_4_body, 0.63f, 0.11f, 0.14f, false),
-    TutorialStep(R.string.tour_step_5_title, R.string.tour_step_5_body, 0.75f, 0.13f, 0.05f, false),
-    TutorialStep(R.string.tour_step_6_title, R.string.tour_step_6_body, 0.89f, 0.10f, 0.01f, false),
+    TutorialStep(TutorialTarget.TASK_FIELD, R.string.tour_step_1_title, R.string.tour_step_1_body, cardAtBottom = true, paddingDp = 8f, cornerRadiusDp = 18f),
+    TutorialStep(TutorialTarget.RADIAL_WEDGE, R.string.tour_step_2_title, R.string.tour_step_2_body, cardAtBottom = true, paddingDp = 12f, cornerRadiusDp = 132f),
+    TutorialStep(TutorialTarget.PRESET_CHIPS, R.string.tour_step_3_title, R.string.tour_step_3_body, cardAtBottom = false, paddingDp = 8f, cornerRadiusDp = 18f),
+    TutorialStep(TutorialTarget.PLAY_RESET, R.string.tour_step_4_title, R.string.tour_step_4_body, cardAtBottom = false, paddingDp = 12f, cornerRadiusDp = 28f),
+    TutorialStep(TutorialTarget.SOUNDSCAPE, R.string.tour_step_5_title, R.string.tour_step_5_body, cardAtBottom = false, paddingDp = 8f, cornerRadiusDp = 20f),
+    TutorialStep(TutorialTarget.BOTTOM_NAV, R.string.tour_step_6_title, R.string.tour_step_6_body, cardAtBottom = false, paddingDp = 4f, cornerRadiusDp = 16f),
 )
 
 @Composable
 fun TutorialOverlay(
+    targetBounds: Map<TutorialTarget, Rect>,
     initialDontShowAgain: Boolean,
     onFinish: (dontShowAgain: Boolean) -> Unit,
 ) {
@@ -73,6 +110,16 @@ fun TutorialOverlay(
     var dontShowAgain by remember { mutableStateOf(initialDontShowAgain) }
     val step = TUTORIAL_STEPS[stepIndex]
     val primaryColor = MaterialTheme.colorScheme.primary
+    val density = LocalDensity.current
+
+    val rawRect = targetBounds[step.target] ?: Rect.Zero
+    val padPx = with(density) { step.paddingDp.dp.toPx() }
+    val targetRect = if (rawRect != Rect.Zero) rawRect.inflate(padPx) else Rect.Zero
+    val animatedRect by animateRectAsState(
+        targetValue = targetRect,
+        animationSpec = tween(durationMillis = 250),
+        label = "spotlightRect",
+    )
 
     Box(
         modifier = Modifier
@@ -82,32 +129,31 @@ fun TutorialOverlay(
                 interactionSource = remember { MutableInteractionSource() },
             ) { /* absorb background taps */ },
     ) {
-        // Dimmed backdrop with bright cutout spotlight
+        // Dimmed backdrop with bright cutout spotlight matching exact widget bounds
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen),
         ) {
             drawRect(color = Color.Black.copy(alpha = 0.68f))
-            val left = size.width * step.horizontalInsetFraction
-            val width = size.width * (1f - 2f * step.horizontalInsetFraction)
-            val top = size.height * step.topFraction
-            val height = size.height * step.heightFraction
-            val radius = CornerRadius(24.dp.toPx(), 24.dp.toPx())
-            drawRoundRect(
-                color = Color.Transparent,
-                topLeft = Offset(left, top),
-                size = Size(width, height),
-                cornerRadius = radius,
-                blendMode = BlendMode.Clear,
-            )
-            drawRoundRect(
-                color = primaryColor,
-                topLeft = Offset(left, top),
-                size = Size(width, height),
-                cornerRadius = radius,
-                style = Stroke(width = 3.dp.toPx()),
-            )
+            if (animatedRect.width > 0f && animatedRect.height > 0f) {
+                val radiusPx = step.cornerRadiusDp.dp.toPx()
+                val radius = CornerRadius(radiusPx, radiusPx)
+                drawRoundRect(
+                    color = Color.Transparent,
+                    topLeft = Offset(animatedRect.left, animatedRect.top),
+                    size = Size(animatedRect.width, animatedRect.height),
+                    cornerRadius = radius,
+                    blendMode = BlendMode.Clear,
+                )
+                drawRoundRect(
+                    color = primaryColor,
+                    topLeft = Offset(animatedRect.left, animatedRect.top),
+                    size = Size(animatedRect.width, animatedRect.height),
+                    cornerRadius = radius,
+                    style = Stroke(width = 3.dp.toPx()),
+                )
+            }
         }
 
         // Tooltip card anchored opposite the highlighted region

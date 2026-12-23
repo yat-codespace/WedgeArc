@@ -42,7 +42,11 @@ import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
 import com.kookyphantom.wedgearc.data.local.ThemeMode
 import com.kookyphantom.wedgearc.ui.i18n.wrapWithLocale
 import com.kookyphantom.wedgearc.ui.onboarding.LanguagePickerScreen
+import com.kookyphantom.wedgearc.ui.onboarding.LocalTutorialTargets
 import com.kookyphantom.wedgearc.ui.onboarding.TutorialOverlay
+import com.kookyphantom.wedgearc.ui.onboarding.TutorialTarget
+import com.kookyphantom.wedgearc.ui.onboarding.TutorialTargetRegistry
+import com.kookyphantom.wedgearc.ui.onboarding.registerTutorialTarget
 import com.kookyphantom.wedgearc.ui.onboarding.WelcomeLandingScreen
 import com.kookyphantom.wedgearc.ui.routines.RoutinesScreen
 import com.kookyphantom.wedgearc.ui.settings.SettingsScreen
@@ -136,6 +140,7 @@ fun WedgeArcApp(
 
     var selectedDestination by rememberSaveable { mutableStateOf(WedgeArcDestination.TIMER) }
     var showTutorial by rememberSaveable { mutableStateOf(!dontShowTutorialAgain) }
+    val tutorialTargets = remember { TutorialTargetRegistry() }
 
     LaunchedEffect(replayRequested) {
         if (replayRequested) {
@@ -145,11 +150,14 @@ fun WedgeArcApp(
         }
     }
 
+    CompositionLocalProvider(LocalTutorialTargets provides tutorialTargets) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             bottomBar = {
-                NavigationBar {
+                NavigationBar(
+                    modifier = Modifier.registerTutorialTarget(TutorialTarget.BOTTOM_NAV),
+                ) {
                     WedgeArcDestination.entries.forEach { destination ->
                         val isSelected = selectedDestination == destination
                         val label = stringResource(destination.labelRes)
@@ -199,6 +207,7 @@ fun WedgeArcApp(
 
         if (showTutorial && selectedDestination == WedgeArcDestination.TIMER) {
             TutorialOverlay(
+                targetBounds = tutorialTargets.targets,
                 initialDontShowAgain = dontShowTutorialAgain,
                 onFinish = { dontShow ->
                     prefsManager.setDontShowTutorialAgain(dontShow)
@@ -206,6 +215,7 @@ fun WedgeArcApp(
                 },
             )
         }
+    }
     }
 }
 

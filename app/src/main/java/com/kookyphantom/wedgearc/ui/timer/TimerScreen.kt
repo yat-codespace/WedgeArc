@@ -107,6 +107,8 @@ import com.kookyphantom.wedgearc.audio.AmbientSound
 import com.kookyphantom.wedgearc.audio.AmbientTrackState
 import com.kookyphantom.wedgearc.billing.ProEntitlementManager
 import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
+import com.kookyphantom.wedgearc.ui.onboarding.TutorialTarget
+import com.kookyphantom.wedgearc.ui.onboarding.registerTutorialTarget
 import com.kookyphantom.wedgearc.ui.theme.WedgeArcTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -419,7 +421,9 @@ fun TimerScreenContent(
             OutlinedTextField(
                 value = uiState.currentTaskName,
                 onValueChange = onTaskNameChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .registerTutorialTarget(TutorialTarget.TASK_FIELD),
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 textStyle = MaterialTheme.typography.titleMedium,
@@ -476,7 +480,9 @@ fun TimerScreenContent(
                 progress = uiState.progress,
                 isRunning = uiState.isRunning,
                 isCompleted = uiState.isCompleted,
-                modifier = Modifier.size(240.dp),
+                modifier = Modifier
+                    .size(240.dp)
+                    .registerTutorialTarget(TutorialTarget.RADIAL_WEDGE),
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -518,6 +524,7 @@ fun TimerScreenContent(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             FlowRow(
+                modifier = Modifier.registerTutorialTarget(TutorialTarget.PRESET_CHIPS),
                 horizontalArrangement = Arrangement.spacedBy(
                     space = 10.dp,
                     alignment = Alignment.CenterHorizontally,
@@ -578,6 +585,7 @@ fun TimerScreenContent(
             Spacer(modifier = Modifier.height(16.dp))
 
             Row(
+                modifier = Modifier.registerTutorialTarget(TutorialTarget.PLAY_RESET),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp),
             ) {
@@ -628,7 +636,9 @@ fun TimerScreenContent(
 
             FilledTonalButton(
                 onClick = onOpenSoundscape,
-                modifier = Modifier.widthIn(max = 320.dp),
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .registerTutorialTarget(TutorialTarget.SOUNDSCAPE),
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(
