@@ -3,11 +3,12 @@ package com.kookyphantom.wedgearc.ui.stats
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
 import com.kookyphantom.wedgearc.data.local.FocusSessionEntity
 import com.kookyphantom.wedgearc.data.local.WedgeArcDatabase
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
 import java.time.LocalDate
@@ -31,20 +32,26 @@ data class StatsUiState(
 class StatsViewModel(application: Application) : AndroidViewModel(application) {
 
     private val focusSessionDao = WedgeArcDatabase.getInstance(application).focusSessionDao()
+    private val prefsManager = AppPreferencesManager.getInstance(application)
 
-    val uiState: StateFlow<StatsUiState> = focusSessionDao
-        .observeCompletedSessions()
-        .map { sessions -> buildUiState(sessions) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5_000L),
-            initialValue = buildUiState(emptyList()),
-        )
+    val uiState: StateFlow<StatsUiState> = combine(
+        focusSessionDao.observeCompletedSessions(),
+        prefsManager.languageCode,
+    ) { sessions, languageCode ->
+        buildUiState(sessions, languageCode)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = buildUiState(emptyList(), prefsManager.languageCode.value),
+    )
 
-    private fun buildUiState(sessions: List<FocusSessionEntity>): StatsUiState {
+    private fun buildUiState(
+        sessions: List<FocusSessionEntity>,
+        languageCode: String,
+    ): StatsUiState {
         val zoneId = ZoneId.systemDefault()
         val today = LocalDate.now(zoneId)
-        val locale = Locale.getDefault()
+        val locale = Locale.forLanguageTag(languageCode)
 
         val minutesByDate = sessions.groupBy { session ->
             Instant.ofEpochMilli(session.completedAtMillis)

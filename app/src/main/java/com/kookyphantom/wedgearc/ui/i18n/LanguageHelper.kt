@@ -8,6 +8,7 @@ import java.util.Locale
 
 fun Context.wrapWithLocale(languageCode: String): Context {
     val locale = Locale.forLanguageTag(languageCode)
+    Locale.setDefault(locale)
     val config = Configuration(resources.configuration)
     config.setLocale(locale)
     config.setLayoutDirection(locale)

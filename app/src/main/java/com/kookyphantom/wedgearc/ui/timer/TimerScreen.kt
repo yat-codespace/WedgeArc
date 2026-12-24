@@ -359,7 +359,7 @@ fun TimerScreenContent(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -481,11 +481,11 @@ fun TimerScreenContent(
                 isRunning = uiState.isRunning,
                 isCompleted = uiState.isCompleted,
                 modifier = Modifier
-                    .size(240.dp)
+                    .size(220.dp)
                     .registerTutorialTarget(TutorialTarget.RADIAL_WEDGE),
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Text(
                 text = formatDuration(uiState.remainingSeconds),
