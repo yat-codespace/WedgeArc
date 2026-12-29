@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +58,7 @@ import com.kookyphantom.wedgearc.data.local.AppPreferencesManager
 import com.kookyphantom.wedgearc.data.local.SUPPORTED_LANGUAGES
 import com.kookyphantom.wedgearc.data.local.ThemeMode
 import com.kookyphantom.wedgearc.ui.billing.WedgeArcPaywallSheet
+import com.kookyphantom.wedgearc.ui.i18n.wrapWithLocale
 import com.kookyphantom.wedgearc.ui.onboarding.WedgeArcLogo
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,6 +66,7 @@ import com.kookyphantom.wedgearc.ui.onboarding.WedgeArcLogo
 fun SettingsScreen(
     modifier: Modifier = Modifier,
     onReplayTutorial: () -> Unit = {},
+    onViewWelcome: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefsManager = remember { AppPreferencesManager.getInstance(context) }
@@ -75,6 +79,10 @@ fun SettingsScreen(
     var showPaywall by rememberSaveable { mutableStateOf(false) }
     var showPrivacyPolicy by rememberSaveable { mutableStateOf(false) }
     var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+
+    val localizedContext = remember(context, languageCode) {
+        context.wrapWithLocale(languageCode)
+    }
 
     val currentLanguageLabel = remember(languageCode) {
         SUPPORTED_LANGUAGES.firstOrNull { it.code == languageCode }?.nativeName ?: "English"
@@ -251,7 +259,7 @@ fun SettingsScreen(
                     icon = Icons.Rounded.RocketLaunch,
                     title = stringResource(R.string.settings_welcome),
                     subtitle = stringResource(R.string.settings_welcome_sub),
-                    onClick = { prefsManager.resetOnboarding() },
+                    onClick = { onViewWelcome() },
                 )
 
                 HorizontalDivider(
@@ -311,6 +319,10 @@ fun SettingsScreen(
             onDismissRequest = { showLanguageSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -360,6 +372,7 @@ fun SettingsScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -375,6 +388,10 @@ fun SettingsScreen(
             onDismissRequest = { showPrivacyPolicy = false },
             sheetState = sheetState,
         ) {
+            CompositionLocalProvider(
+                LocalContext provides localizedContext,
+                LocalConfiguration provides localizedContext.resources.configuration,
+            ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -419,6 +436,7 @@ fun SettingsScreen(
                 ) {
                     Text(stringResource(R.string.common_close))
                 }
+            }
             }
         }
     }

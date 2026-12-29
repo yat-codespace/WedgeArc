@@ -28,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -120,7 +122,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         else -> {
-                            WedgeArcApp()
+                            WedgeArcApp(
+                                onViewWelcome = {
+                                    AppSession.hasShownWelcome = false
+                                    showWelcome = true
+                                },
+                            )
                         }
                     }
                 }
@@ -132,6 +139,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun WedgeArcApp(
     timerViewModel: TimerViewModel = viewModel(),
+    onViewWelcome: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefsManager = remember { AppPreferencesManager.getInstance(context) }
@@ -141,6 +149,7 @@ fun WedgeArcApp(
     var selectedDestination by rememberSaveable { mutableStateOf(WedgeArcDestination.TIMER) }
     var showTutorial by rememberSaveable { mutableStateOf(!dontShowTutorialAgain) }
     val tutorialTargets = remember { TutorialTargetRegistry() }
+    val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(replayRequested) {
         if (replayRequested) {
@@ -201,6 +210,7 @@ fun WedgeArcApp(
                     onReplayTutorial = {
                         selectedDestination = WedgeArcDestination.TIMER
                     },
+                    onViewWelcome = onViewWelcome,
                 )
             }
         }
@@ -209,6 +219,13 @@ fun WedgeArcApp(
             TutorialOverlay(
                 targetBounds = tutorialTargets.targets,
                 initialDontShowAgain = dontShowTutorialAgain,
+                onStepTargetChanged = { target ->
+                    if (target != TutorialTarget.BOTTOM_NAV) {
+                        coroutineScope.launch {
+                            tutorialTargets.scrollTo(target)
+                        }
+                    }
+                },
                 onFinish = { dontShow ->
                     prefsManager.setDontShowTutorialAgain(dontShow)
                     showTutorial = false

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -26,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -64,9 +67,14 @@ enum class TutorialTarget {
 
 class TutorialTargetRegistry {
     val targets = mutableStateMapOf<TutorialTarget, Rect>()
+    val bringIntoViewRequesters = TutorialTarget.entries.associateWith { BringIntoViewRequester() }
 
     fun update(target: TutorialTarget, rect: Rect) {
         targets[target] = rect
+    }
+
+    suspend fun scrollTo(target: TutorialTarget) {
+        bringIntoViewRequesters[target]?.bringIntoView()
     }
 }
 
@@ -75,11 +83,14 @@ val LocalTutorialTargets = staticCompositionLocalOf<TutorialTargetRegistry?> { n
 @Composable
 fun Modifier.registerTutorialTarget(target: TutorialTarget): Modifier {
     val registry = LocalTutorialTargets.current ?: return this
-    return this.onGloballyPositioned { coordinates ->
-        if (coordinates.isAttached) {
-            registry.update(target, coordinates.boundsInRoot())
+    val requester = registry.bringIntoViewRequesters[target]
+    return this
+        .then(if (requester != null) Modifier.bringIntoViewRequester(requester) else Modifier)
+        .onGloballyPositioned { coordinates ->
+            if (coordinates.isAttached) {
+                registry.update(target, coordinates.boundsInRoot())
+            }
         }
-    }
 }
 
 private data class TutorialStep(
@@ -104,11 +115,16 @@ private val TUTORIAL_STEPS = listOf(
 fun TutorialOverlay(
     targetBounds: Map<TutorialTarget, Rect>,
     initialDontShowAgain: Boolean,
+    onStepTargetChanged: (TutorialTarget) -> Unit = {},
     onFinish: (dontShowAgain: Boolean) -> Unit,
 ) {
     var stepIndex by remember { mutableIntStateOf(0) }
     var dontShowAgain by remember { mutableStateOf(initialDontShowAgain) }
     val step = TUTORIAL_STEPS[stepIndex]
+
+    LaunchedEffect(stepIndex) {
+        onStepTargetChanged(step.target)
+    }
     val primaryColor = MaterialTheme.colorScheme.primary
     val density = LocalDensity.current
 
