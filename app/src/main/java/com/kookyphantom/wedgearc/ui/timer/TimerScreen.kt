@@ -16,6 +16,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -354,12 +355,19 @@ fun TimerScreenContent(
     val focusManager = LocalFocusManager.current
     val isCustomSelected = !TimerUiState.QUICK_SELECT_MINUTES.contains(uiState.selectedPresetMinutes)
 
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isCompactHeight = maxHeight < 680.dp
+        val wedgeSize = if (isCompactHeight) 176.dp else 220.dp
+        val sectionGap = if (isCompactHeight) 8.dp else 16.dp
+        val verticalPad = if (isCompactHeight) 8.dp else 12.dp
+        val bottomPad = if (isCompactHeight) 12.dp else 20.dp
+
     Column(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
-            .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
+            .padding(start = 24.dp, end = 24.dp, top = verticalPad, bottom = bottomPad),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -471,7 +479,7 @@ fun TimerScreenContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(sectionGap))
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -481,7 +489,7 @@ fun TimerScreenContent(
                 isRunning = uiState.isRunning,
                 isCompleted = uiState.isCompleted,
                 modifier = Modifier
-                    .size(220.dp)
+                    .size(wedgeSize)
                     .registerTutorialTarget(TutorialTarget.RADIAL_WEDGE),
             )
 
@@ -659,6 +667,7 @@ fun TimerScreenContent(
                 )
             }
         }
+    }
     }
 }
 
